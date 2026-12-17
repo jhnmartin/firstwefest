@@ -1,5 +1,4 @@
-import { EventGrid } from "@/components/EventGrid";
-import { SEED_EVENTS } from "@/lib/events";
+import { LiveEventGrid } from "@/components/LiveEventGrid";
 
 export default function Home() {
   return (
@@ -18,7 +17,7 @@ export default function Home() {
         </p>
       </header>
       <main className="flex-1">
-        <EventGrid events={SEED_EVENTS} />
+        <LiveEventGrid />
       </main>
       <footer className="px-5 py-8 font-mono text-xs uppercase tracking-widest text-neutral-500 md:px-8">
         © FirstWeFest
