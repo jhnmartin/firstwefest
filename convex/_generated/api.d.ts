@@ -9,6 +9,7 @@
  */
 
 import type * as events from "../events.js";
+import type * as posts from "../posts.js";
 import type * as seed from "../seed.js";
 
 import type {
@@ -19,6 +20,7 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   events: typeof events;
+  posts: typeof posts;
   seed: typeof seed;
 }>;
 

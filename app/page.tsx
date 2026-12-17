@@ -1,4 +1,4 @@
-import { LiveEventGrid } from "@/components/LiveEventGrid";
+import { PostGrid } from "@/components/PostGrid";
 
 export default function Home() {
   return (
@@ -17,7 +17,7 @@ export default function Home() {
         </p>
       </header>
       <main className="flex-1">
-        <LiveEventGrid />
+        <PostGrid />
       </main>
       <footer className="px-5 py-8 font-mono text-xs uppercase tracking-widest text-neutral-500 md:px-8">
         © FirstWeFest

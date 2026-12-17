@@ -14,4 +14,8 @@ export default defineSchema({
   })
     .index("by_date", ["date"])
     .index("by_city_and_date", ["city", "date"]),
+  // Instagram posts shown on the home grid. `url` is the canonical permalink.
+  posts: defineTable({
+    url: v.string(),
+  }).index("by_url", ["url"]),
 });
