@@ -4,6 +4,13 @@ import { useEffect } from "react";
 import Script from "next/script";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
 
 declare global {
   interface Window {
@@ -29,7 +36,9 @@ export function PostGrid() {
     return (
       <ul aria-busy="true" aria-label="Loading posts" className={GRID}>
         {SKELETON_CELLS.map((i) => (
-          <li key={i} className="aspect-[4/7] animate-pulse rounded bg-neutral-900" />
+          <li key={i}>
+            <Skeleton className="aspect-[4/7] w-full" />
+          </li>
         ))}
       </ul>
     );
@@ -37,9 +46,12 @@ export function PostGrid() {
 
   if (posts.length === 0) {
     return (
-      <p className="px-5 py-16 font-mono text-xs uppercase tracking-widest text-neutral-500 md:px-8">
-        No posts yet. Check back soon.
-      </p>
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>No posts yet</EmptyTitle>
+          <EmptyDescription>Check back soon.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     );
   }
 
@@ -58,7 +70,7 @@ export function PostGrid() {
                 href={post.url}
                 target="_blank"
                 rel="noreferrer"
-                className="block rounded bg-neutral-900 p-5 font-mono text-xs text-neutral-400"
+                className="block rounded-lg bg-card p-5 font-mono text-xs text-muted-foreground"
               >
                 View this post on Instagram
               </a>
