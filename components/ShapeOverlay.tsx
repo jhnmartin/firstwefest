@@ -6,10 +6,11 @@ import {
 } from "@/lib/shape-overlay";
 import { cn } from "@/lib/utils";
 
-// Fine static grain: one small noise tile, generated once by the browser and
-// repeated across the card.
+// Static grain: one small high-contrast noise tile, generated once by the
+// browser and repeated across the card. It is drawn as plain grey speckle, so
+// it shows on dark areas as well as on colour and bright parts of the image.
 const GRAIN_TILE = `url("data:image/svg+xml,${encodeURIComponent(
-  `<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`,
+  `<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='linear' slope='2.4' intercept='-0.7'/><feFuncG type='linear' slope='2.4' intercept='-0.7'/><feFuncB type='linear' slope='2.4' intercept='-0.7'/><feFuncA type='linear' slope='0' intercept='1'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>`,
 )}")`;
 
 /**
@@ -21,8 +22,8 @@ const GRAIN_TILE = `url("data:image/svg+xml,${encodeURIComponent(
 export function ShapeOverlay({
   seed,
   blur = 70,
-  opacity = 0.85,
-  grain = true,
+  opacity = 0.9,
+  grain = 0.28,
   className,
   ...options
 }: {
@@ -31,7 +32,8 @@ export function ShapeOverlay({
   blur?: number;
   /** Opacity of the shapes, so the image shows through (0 to 1). */
   opacity?: number;
-  grain?: boolean;
+  /** Strength of the grain over the whole card (0 turns it off, 1 is full). */
+  grain?: number;
   className?: string;
 } & ShapeOverlayOptions) {
   // Run the shape far enough past the edges that the blur cannot fade them.
@@ -75,10 +77,11 @@ export function ShapeOverlay({
           ))}
         </g>
       </svg>
-      {grain ? (
+      {grain > 0 ? (
         <div
-          className="absolute inset-0 opacity-30 mix-blend-overlay"
-          style={{ backgroundImage: GRAIN_TILE }}
+          data-slot="shape-overlay-grain"
+          className="absolute inset-0"
+          style={{ backgroundImage: GRAIN_TILE, opacity: grain }}
         />
       ) : null}
     </div>
