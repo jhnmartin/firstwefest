@@ -31,8 +31,9 @@ export type FeatureCardItem = {
 /**
  * The card's vertical text, set up the bottom-left edge (reading bottom to
  * top): a tagline line, then the date above a two-line text block, followed
- * by the name and location. Every slot has a fixed size and is always rendered, so the
- * name and location stay put when the optional text is missing.
+ * by the name and location. The tagline and text block keep a fixed size even when
+ * empty, so the name and location stay put; the date only takes up room when
+ * there is one.
  *
  * The card draws this twice, at different depths, with identical layout:
  * "under" shows the text block and location (below the gradient stack, so its
@@ -58,14 +59,11 @@ function CardText({
       </p>
       <div className="flex gap-[3cqw]">
         <div className="flex flex-col gap-[0.6cqw]">
-          <p
-            className={cn(
-              "[block-size:5.5cqw] text-[5.5cqw] leading-none tabular-nums",
-              over,
-            )}
-          >
-            {item.date}
-          </p>
+          {item.date ? (
+            <p className={cn("text-[5.5cqw] leading-none tabular-nums", over)}>
+              {item.date}
+            </p>
+          ) : null}
           <p
             className={cn(
               "[block-size:10.4cqw] [inline-size:27cqw] overflow-hidden whitespace-normal",
