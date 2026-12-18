@@ -21,6 +21,7 @@ const GRAIN_TILE = `url("data:image/svg+xml,${encodeURIComponent(
 export function ShapeOverlay({
   seed,
   blur = 70,
+  opacity = 0.85,
   grain = true,
   className,
   ...options
@@ -28,10 +29,13 @@ export function ShapeOverlay({
   seed: string;
   /** Blur radius in overlay units (the overlay is 900 wide). */
   blur?: number;
+  /** Opacity of the shapes, so the image shows through (0 to 1). */
+  opacity?: number;
   grain?: boolean;
   className?: string;
 } & ShapeOverlayOptions) {
-  const spec = createShapeOverlay(seed, options);
+  // Run the shape far enough past the edges that the blur cannot fade them.
+  const spec = createShapeOverlay(seed, { bleed: blur * 3, ...options });
   const filterId = `shape-blur-${seed.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const pad = blur * 3;
 
@@ -58,7 +62,7 @@ export function ShapeOverlay({
             <feGaussianBlur stdDeviation={blur} />
           </filter>
         </defs>
-        <g filter={`url(#${filterId})`}>
+        <g filter={`url(#${filterId})`} opacity={opacity}>
           {spec.layers.map((layer, i) => (
             <g key={i} data-layer={layer.color === null ? "base" : i}>
               <path

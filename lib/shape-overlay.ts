@@ -29,6 +29,10 @@ export type ShapeOverlayOptions = {
   colorLayers?: number;
   /** Colours to use instead of random ones, back to front. */
   palette?: string[];
+  /** Share of the card's width and height the base shape covers (0 to 1). */
+  coverage?: number;
+  /** How far the base shape runs past the right and bottom edges. */
+  bleed?: number;
 };
 
 // FNV-1a string hash, used to turn a seed string into a 32-bit number.
@@ -61,25 +65,39 @@ function round(n: number): number {
 }
 
 /**
- * An irregular polygon: `sides` points spread around a centre, each with a
- * jittered angle and distance so no two shapes look alike.
+ * An irregular polygon anchored in the bottom-right corner.
+ *
+ * One vertex sits on the corner itself; the others fan out along an arc from
+ * the bottom edge round to the right edge, each with a jittered angle and
+ * distance. The result is then stretched so its bounding box is exactly
+ * `width` x `height`, which makes every shape cover the same footprint while
+ * still looking different.
  */
-export function organicPolygon(
+export function cornerPolygon(
   random: () => number,
   sides: number,
-  center: Point,
-  radius: number,
+  corner: Point,
+  width: number,
+  height: number,
 ): Point[] {
-  const step = (Math.PI * 2) / sides;
-  const start = random() * Math.PI * 2;
-  return Array.from({ length: sides }, (_, i) => {
-    const angle = start + i * step + between(random, -0.3, 0.3) * step;
-    const r = radius * between(random, 0.75, 1.15);
-    return {
-      x: round(center.x + Math.cos(angle) * r),
-      y: round(center.y + Math.sin(angle) * r),
-    };
+  const arcPoints = sides - 1;
+  const step = Math.PI / 2 / (arcPoints - 1);
+  // Offsets from the corner, pointing left (x) and up (y).
+  const offsets = Array.from({ length: arcPoints }, (_, i) => {
+    const isEnd = i === 0 || i === arcPoints - 1;
+    const angle = i * step + (isEnd ? 0 : between(random, -0.25, 0.25) * step);
+    const reach = isEnd ? between(random, 0.8, 1) : between(random, 0.95, 1.3);
+    return { x: Math.cos(angle) * reach, y: Math.sin(angle) * reach };
   });
+  const maxX = Math.max(...offsets.map((o) => o.x));
+  const maxY = Math.max(...offsets.map((o) => o.y));
+  return [
+    corner,
+    ...offsets.map((o) => ({
+      x: round(corner.x - (o.x / maxX) * width),
+      y: round(corner.y - (o.y / maxY) * height),
+    })),
+  ];
 }
 
 function toPath(points: Point[]): string {
@@ -88,18 +106,22 @@ function toPath(points: Point[]): string {
 
 export function createShapeOverlay(
   seed: string,
-  { colorLayers = 3, palette }: ShapeOverlayOptions = {},
+  { colorLayers = 3, palette, coverage = 0.6, bleed = 200 }: ShapeOverlayOptions = {},
 ): ShapeOverlaySpec {
   const random = createRandom(seed);
   const sides = 5 + Math.floor(random() * 3); // 5, 6 or 7
 
-  // Base shape: pinned bottom right and pushed past the right and bottom edges.
-  const center = {
-    x: OVERLAY_WIDTH * between(random, 0.68, 0.8),
-    y: OVERLAY_HEIGHT * between(random, 0.8, 0.9),
-  };
+  // Base shape: covers the bottom-right `coverage` of the card (60% of its
+  // width and height by default). It runs `bleed` past the right and bottom
+  // edges so the blur only softens the top and left sides.
   const path = toPath(
-    organicPolygon(random, sides, center, OVERLAY_WIDTH * between(random, 0.62, 0.72)),
+    cornerPolygon(
+      random,
+      sides,
+      { x: OVERLAY_WIDTH + bleed, y: OVERLAY_HEIGHT + bleed },
+      OVERLAY_WIDTH * coverage + bleed,
+      OVERLAY_HEIGHT * coverage + bleed,
+    ),
   );
 
   // Coloured copies: each one sits further up than the last, nudged left or

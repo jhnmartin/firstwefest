@@ -13,7 +13,6 @@ const DUMMY_ITEMS: FeatureCardItem[] = [
     pillar: "event",
     title: "Dummy event",
     imageUrl: "https://picsum.photos/seed/firstwefest-event/1080/1920",
-    overlayUrl: "/overlays/event-01.webp",
   },
   {
     pillar: "venue",
@@ -42,9 +41,7 @@ export default function CardTestPage() {
               {item.pillar}
             </h2>
             <FeatureCard item={item} preload>
-              {item.overlayUrl ? null : (
-                <ShapeOverlay seed={`dummy-${item.pillar}`} />
-              )}
+              <ShapeOverlay seed={`dummy-${item.pillar}`} />
             </FeatureCard>
           </li>
         ))}
