@@ -19,19 +19,19 @@ export type FeatureCardItem = {
   name: string;
   /** Where it is, e.g. "Cleveland, OH". */
   location: string;
-  /** Optional date, shown after the name (events). */
+  /** Optional date, shown above the text block (events). */
   date?: string;
   /** Optional single line shown above the name row. */
   tagline?: string;
-  /** Optional short block of text (three or four lines) beside the name. */
+  /** Optional short block of text (two lines) beside the name. */
   description?: string;
   imageUrl: string;
 };
 
 /**
  * The card's vertical text, set up the bottom-left edge (reading bottom to
- * top): a tagline line, then a text block followed by the name (with date)
- * and location. Every slot has a fixed size and is always rendered, so the
+ * top): a tagline line, then the date above a two-line text block, followed
+ * by the name and location. Every slot has a fixed size and is always rendered, so the
  * name and location stay put when the optional text is missing.
  *
  * The card draws this twice, at different depths, with identical layout:
@@ -57,25 +57,32 @@ function CardText({
         {item.tagline}
       </p>
       <div className="flex gap-[3cqw]">
-        <p
-          className={cn(
-            "[block-size:16cqw] [inline-size:27cqw] overflow-hidden whitespace-normal",
-            under,
-          )}
-        >
-          {item.description}
-        </p>
+        <div className="flex flex-col gap-[0.6cqw]">
+          <p
+            className={cn(
+              "[block-size:5.5cqw] text-[5.5cqw] leading-none tabular-nums",
+              over,
+            )}
+          >
+            {item.date}
+          </p>
+          <p
+            className={cn(
+              "[block-size:10.4cqw] [inline-size:27cqw] overflow-hidden whitespace-normal",
+              under,
+            )}
+          >
+            {item.description}
+          </p>
+        </div>
         <div className="flex flex-col gap-[1.5cqw]">
           <h3
             className={cn(
-              "flex items-baseline gap-[2.5cqw] font-heading text-[9cqw] leading-none font-bold uppercase",
+              "font-heading text-[9cqw] leading-none font-bold uppercase",
               over,
             )}
           >
             {item.name}
-            <span className="[inline-size:22cqw] text-[5.5cqw] font-light tabular-nums">
-              {item.date}
-            </span>
           </h3>
           <p className={cn("text-[5.5cqw] leading-none font-semibold", under)}>
             {item.location}
