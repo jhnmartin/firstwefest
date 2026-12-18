@@ -7,6 +7,8 @@ export type FeatureCardItem = {
   pillar: Pillar;
   title: string;
   imageUrl: string;
+  /** Optional transparent 9:16 artwork laid directly over the image. */
+  overlayUrl?: string;
 };
 
 // Feature card for one piece of curated content. Every post features one of
@@ -33,6 +35,16 @@ export function FeatureCard({
         sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
         className="object-cover"
       />
+      {item.overlayUrl ? (
+        <Image
+          src={item.overlayUrl}
+          alt=""
+          fill
+          unoptimized
+          sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+          className="object-cover"
+        />
+      ) : null}
     </article>
   );
 }

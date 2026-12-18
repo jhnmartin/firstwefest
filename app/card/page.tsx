@@ -12,6 +12,7 @@ const DUMMY_ITEMS: FeatureCardItem[] = [
     pillar: "event",
     title: "Dummy event",
     imageUrl: "https://picsum.photos/seed/firstwefest-event/1080/1920",
+    overlayUrl: "/overlays/event-01.webp",
   },
   {
     pillar: "venue",
