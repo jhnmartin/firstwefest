@@ -67,24 +67,32 @@ export function FeatureCard({
         />
       ) : null}
       {children}
-      {/* Name and location, set vertically up the bottom-left edge (reading
-          bottom to top): an optional tagline line, then an optional text block
-          followed by the name (with date) and location. This sits over the bare photo, where inverting text
-          turns unreadable on mid-tones, so it is white with a soft shadow. */}
+      {/* Text set vertically up the bottom-left edge (reading bottom to top):
+          a tagline line, then a text block followed by the name (with date)
+          and location. Every slot has a fixed size and is always rendered, so
+          the name and location stay put when the optional text is missing.
+          White with a soft shadow; the overlay's text backdrop keeps something
+          dark behind it. */}
       <div className="absolute bottom-[5cqw] left-[5cqw] flex rotate-180 flex-col gap-[2cqw] text-[4.5cqw] leading-[1.15] font-light whitespace-nowrap text-white [text-shadow:0_0_3cqw_rgb(0_0_0/0.65),0_0_0.6cqw_rgb(0_0_0/0.5)] [writing-mode:vertical-rl]">
-        {item.tagline ? <p className="opacity-70">{item.tagline}</p> : null}
+        <p data-slot="card-tagline" className="[block-size:5.2cqw] opacity-70">
+          {item.tagline}
+        </p>
         <div className="flex gap-[3cqw]">
-          {item.description ? (
-            <p className="[inline-size:27cqw] [max-block-size:16cqw] overflow-hidden whitespace-normal">
-              {item.description}
-            </p>
-          ) : null}
+          <p
+            data-slot="card-description"
+            className="[block-size:16cqw] [inline-size:27cqw] overflow-hidden whitespace-normal"
+          >
+            {item.description}
+          </p>
           <div className="flex flex-col gap-[1.5cqw]">
             <h3 className="flex items-baseline gap-[2.5cqw] font-heading text-[9cqw] leading-none font-bold uppercase">
               {item.name}
-              {item.date ? (
-                <span className="text-[5.5cqw] font-light">{item.date}</span>
-              ) : null}
+              <span
+                data-slot="card-date"
+                className="[inline-size:22cqw] text-[5.5cqw] font-light tabular-nums"
+              >
+                {item.date}
+              </span>
             </h3>
             <p className="text-[5.5cqw] leading-none font-semibold">
               {item.location}
@@ -96,7 +104,7 @@ export function FeatureCard({
           behind it, so it stays legible on any image or overlay colour. */}
       <p
         aria-label={item.pillar}
-        className="absolute right-[5cqw] bottom-[3cqw] font-heading text-[40cqw] leading-none font-bold tracking-tighter text-white mix-blend-difference"
+        className="absolute right-[5cqw] bottom-[3cqw] font-heading text-[48cqw] leading-none font-bold tracking-tighter text-white mix-blend-difference"
       >
         {PILLAR_SYMBOLS[item.pillar]}
       </p>

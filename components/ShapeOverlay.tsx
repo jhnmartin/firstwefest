@@ -24,6 +24,7 @@ export function ShapeOverlay({
   blur = 70,
   opacity = 0.9,
   grain = 0.28,
+  textBackdrop = true,
   className,
   ...options
 }: {
@@ -34,6 +35,8 @@ export function ShapeOverlay({
   opacity?: number;
   /** Strength of the grain over the whole card (0 turns it off, 1 is full). */
   grain?: number;
+  /** Draw a dark, mirrored copy of the shape on the left, behind the text. */
+  textBackdrop?: boolean;
   className?: string;
 } & ShapeOverlayOptions) {
   // Run the shape far enough past the edges that the blur cannot fade them.
@@ -65,6 +68,15 @@ export function ShapeOverlay({
           </filter>
         </defs>
         <g filter={`url(#${filterId})`} opacity={opacity}>
+          {textBackdrop ? (
+            <g data-layer="text-backdrop">
+              <path
+                d={spec.path}
+                transform={spec.textBackdropTransform}
+                className="fill-card"
+              />
+            </g>
+          ) : null}
           {spec.layers.map((layer, i) => (
             <g key={i} data-layer={layer.color === null ? "base" : i}>
               <path

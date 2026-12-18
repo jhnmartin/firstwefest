@@ -22,6 +22,11 @@ export type ShapeOverlaySpec = {
   sides: number;
   /** Back to front. The last layer is the base shape. */
   layers: OverlayLayer[];
+  /**
+   * SVG transform that mirrors the base shape onto the left edge, to sit
+   * behind the card's text. Drawn in zinc 900, behind every other layer.
+   */
+  textBackdropTransform: string;
 };
 
 export type ShapeOverlayOptions = {
@@ -145,5 +150,15 @@ export function createShapeOverlay(
     });
   }
 
-  return { path, sides, layers: [...colored, { dx: 0, dy: 0, color: null }] };
+  // Text backdrop: the same shape flipped left to right, pulled partly off the
+  // left edge and raised towards the middle, so white text always has
+  // something dark behind it, even on a pure white image.
+  const textBackdropTransform = `translate(${round(OVERLAY_WIDTH * 0.78)} ${round(-OVERLAY_HEIGHT * 0.12)}) scale(-1 1)`;
+
+  return {
+    path,
+    sides,
+    layers: [...colored, { dx: 0, dy: 0, color: null }],
+    textBackdropTransform,
+  };
 }

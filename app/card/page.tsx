@@ -7,7 +7,9 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-// One dummy card per content pillar, for designing the feature card.
+// One dummy card per content pillar, for designing the feature card. The
+// promoter card has no optional text, to show that name and location hold
+// their position without it.
 const DUMMY_ITEMS: FeatureCardItem[] = [
   {
     pillar: "event",
@@ -38,8 +40,6 @@ const DUMMY_ITEMS: FeatureCardItem[] = [
     pillar: "promoter",
     name: "Promoter Name",
     location: "Miami, FL",
-    tagline: "Bringing the biggest names to the city since 2015.",
-    description: "Weekly parties and one-off shows across the city.",
     imageUrl: "https://picsum.photos/seed/firstwefest-promoter/1080/1920",
   },
 ];
