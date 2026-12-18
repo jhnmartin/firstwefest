@@ -1,23 +1,48 @@
 import type { Metadata } from "next";
-import { EventCard, type EventCardEvent } from "@/components/EventCard";
+import { FeatureCard, type FeatureCardItem } from "@/components/FeatureCard";
 
 export const metadata: Metadata = {
   title: "Feature card test — FirstWeFest",
   robots: { index: false },
 };
 
-// Single dummy event for designing the feature card.
-const DUMMY_EVENT: EventCardEvent = {
-  title: "Dummy event",
-  imageUrl: "https://picsum.photos/seed/firstwefest-card/1080/1920",
-};
+// One dummy card per content pillar, for designing the feature card.
+const DUMMY_ITEMS: FeatureCardItem[] = [
+  {
+    pillar: "event",
+    title: "Dummy event",
+    imageUrl: "https://picsum.photos/seed/firstwefest-event/1080/1920",
+  },
+  {
+    pillar: "venue",
+    title: "Dummy venue",
+    imageUrl: "https://picsum.photos/seed/firstwefest-venue/1080/1920",
+  },
+  {
+    pillar: "artist",
+    title: "Dummy artist",
+    imageUrl: "https://picsum.photos/seed/firstwefest-artist/1080/1920",
+  },
+  {
+    pillar: "promoter",
+    title: "Dummy promoter",
+    imageUrl: "https://picsum.photos/seed/firstwefest-promoter/1080/1920",
+  },
+];
 
 export default function CardTestPage() {
   return (
-    <main className="flex flex-1 items-center justify-center px-5 py-8">
-      <div className="w-full max-w-sm">
-        <EventCard event={DUMMY_EVENT} />
-      </div>
+    <main className="flex-1 px-5 py-8 md:px-8">
+      <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {DUMMY_ITEMS.map((item) => (
+          <li key={item.pillar} className="flex flex-col gap-3">
+            <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
+              {item.pillar}
+            </h2>
+            <FeatureCard item={item} preload />
+          </li>
+        ))}
+      </ul>
     </main>
   );
 }
