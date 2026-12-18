@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { FeatureCard, type FeatureCardItem } from "@/components/FeatureCard";
-import { ShapeOverlay } from "@/components/ShapeOverlay";
 
 export const metadata: Metadata = {
   title: "Feature card test — FirstWeFest",
   robots: { index: false },
 };
+
+const WHITE_IMAGE =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='16'%3E%3Crect width='9' height='16' fill='white'/%3E%3C/svg%3E";
 
 // One dummy card per content pillar, for designing the feature card. The
 // promoter card has no optional text, to show that name and location hold
@@ -34,7 +36,8 @@ const DUMMY_ITEMS: FeatureCardItem[] = [
     location: "Denver, CO",
     tagline: "On tour this winter with new music out now.",
     description: "Melodic house and techno, playing all night long.",
-    imageUrl: "https://picsum.photos/seed/firstwefest-artist/1080/1920",
+    // Pure white image: the worst case for white text.
+    imageUrl: WHITE_IMAGE,
   },
   {
     pillar: "promoter",
@@ -53,9 +56,7 @@ export default function CardTestPage() {
             <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
               {item.pillar}
             </h2>
-            <FeatureCard item={item} preload>
-              <ShapeOverlay seed={`dummy-${item.pillar}`} />
-            </FeatureCard>
+            <FeatureCard item={item} seed={`dummy-${item.pillar}`} preload />
           </li>
         ))}
       </ul>
