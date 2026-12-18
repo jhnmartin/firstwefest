@@ -13,7 +13,7 @@ const DUMMY_ITEMS: FeatureCardItem[] = [
     pillar: "event",
     name: "Event Name",
     location: "Cleveland, OH",
-    date: "12/01/27",
+    date: "12.01.27",
     tagline: "Featuring this dj and that dj, tickets on sale now.",
     description: "Featuring this dj and that dj, tickets on sale now.",
     imageUrl: "https://picsum.photos/seed/firstwefest-event/1080/1920",
