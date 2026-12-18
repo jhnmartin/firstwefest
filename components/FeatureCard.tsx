@@ -18,6 +18,12 @@ export type FeatureCardItem = {
   name: string;
   /** Where it is, e.g. "Cleveland, OH". */
   location: string;
+  /** Optional date, shown after the name (events). */
+  date?: string;
+  /** Optional single line shown above the name row. */
+  tagline?: string;
+  /** Optional short block of text (three or four lines) beside the name. */
+  description?: string;
   imageUrl: string;
   /** Optional transparent 9:16 artwork laid directly over the image. */
   overlayUrl?: string;
@@ -62,15 +68,29 @@ export function FeatureCard({
       ) : null}
       {children}
       {/* Name and location, set vertically up the bottom-left edge (reading
-          bottom to top). This sits over the bare photo, where inverting text
+          bottom to top): an optional tagline line, then an optional text block
+          followed by the name (with date) and location. This sits over the bare photo, where inverting text
           turns unreadable on mid-tones, so it is white with a soft shadow. */}
-      <div className="absolute bottom-[5cqw] left-[5cqw] flex rotate-180 flex-col gap-[1.5cqw] whitespace-nowrap text-white [text-shadow:0_0_3cqw_rgb(0_0_0/0.65),0_0_0.6cqw_rgb(0_0_0/0.5)] [writing-mode:vertical-rl]">
-        <h3 className="font-heading text-[9cqw] leading-none font-bold uppercase">
-          {item.name}
-        </h3>
-        <p className="text-[5.5cqw] leading-none font-semibold">
-          {item.location}
-        </p>
+      <div className="absolute bottom-[5cqw] left-[5cqw] flex rotate-180 flex-col gap-[2cqw] text-[4.5cqw] leading-[1.15] font-light whitespace-nowrap text-white [text-shadow:0_0_3cqw_rgb(0_0_0/0.65),0_0_0.6cqw_rgb(0_0_0/0.5)] [writing-mode:vertical-rl]">
+        {item.tagline ? <p className="opacity-70">{item.tagline}</p> : null}
+        <div className="flex gap-[3cqw]">
+          {item.description ? (
+            <p className="[inline-size:27cqw] [max-block-size:16cqw] overflow-hidden whitespace-normal">
+              {item.description}
+            </p>
+          ) : null}
+          <div className="flex flex-col gap-[1.5cqw]">
+            <h3 className="flex items-baseline gap-[2.5cqw] font-heading text-[9cqw] leading-none font-bold uppercase">
+              {item.name}
+              {item.date ? (
+                <span className="text-[5.5cqw] font-light">{item.date}</span>
+              ) : null}
+            </h3>
+            <p className="text-[5.5cqw] leading-none font-semibold">
+              {item.location}
+            </p>
+          </div>
+        </div>
       </div>
       {/* Oversized pillar symbol. Difference blending inverts whatever is
           behind it, so it stays legible on any image or overlay colour. */}
