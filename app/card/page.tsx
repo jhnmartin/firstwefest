@@ -11,22 +11,26 @@ export const metadata: Metadata = {
 const DUMMY_ITEMS: FeatureCardItem[] = [
   {
     pillar: "event",
-    title: "Dummy event",
+    name: "Event Name",
+    location: "Cleveland, OH",
     imageUrl: "https://picsum.photos/seed/firstwefest-event/1080/1920",
   },
   {
     pillar: "venue",
-    title: "Dummy venue",
+    name: "Venue Name",
+    location: "Austin, TX",
     imageUrl: "https://picsum.photos/seed/firstwefest-venue/1080/1920",
   },
   {
     pillar: "artist",
-    title: "Dummy artist",
+    name: "Artist Name",
+    location: "Denver, CO",
     imageUrl: "https://picsum.photos/seed/firstwefest-artist/1080/1920",
   },
   {
     pillar: "promoter",
-    title: "Dummy promoter",
+    name: "Promoter Name",
+    location: "Miami, FL",
     imageUrl: "https://picsum.photos/seed/firstwefest-promoter/1080/1920",
   },
 ];

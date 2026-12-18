@@ -14,7 +14,10 @@ export const PILLAR_SYMBOLS: Record<Pillar, string> = {
 
 export type FeatureCardItem = {
   pillar: Pillar;
-  title: string;
+  /** Name of the event, venue, artist or promoter. */
+  name: string;
+  /** Where it is, e.g. "Cleveland, OH". */
+  location: string;
   imageUrl: string;
   /** Optional transparent 9:16 artwork laid directly over the image. */
   overlayUrl?: string;
@@ -40,7 +43,7 @@ export function FeatureCard({
     >
       <Image
         src={item.imageUrl}
-        alt={item.title}
+        alt={`${item.name}, ${item.location}`}
         fill
         unoptimized
         preload={preload}
@@ -58,6 +61,17 @@ export function FeatureCard({
         />
       ) : null}
       {children}
+      {/* Name and location, set vertically up the bottom-left edge (reading
+          bottom to top). This sits over the bare photo, where inverting text
+          turns unreadable on mid-tones, so it is white with a soft shadow. */}
+      <div className="absolute bottom-[5cqw] left-[5cqw] flex rotate-180 flex-col gap-[1.5cqw] whitespace-nowrap text-white [text-shadow:0_0_3cqw_rgb(0_0_0/0.65),0_0_0.6cqw_rgb(0_0_0/0.5)] [writing-mode:vertical-rl]">
+        <h3 className="font-heading text-[9cqw] leading-none font-bold uppercase">
+          {item.name}
+        </h3>
+        <p className="text-[5.5cqw] leading-none font-semibold">
+          {item.location}
+        </p>
+      </div>
       {/* Oversized pillar symbol. Difference blending inverts whatever is
           behind it, so it stays legible on any image or overlay colour. */}
       <p
