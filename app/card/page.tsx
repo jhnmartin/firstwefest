@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { FeatureCard, type FeatureCardItem } from "@/components/FeatureCard";
+import { ShapeOverlay } from "@/components/ShapeOverlay";
 
 export const metadata: Metadata = {
   title: "Feature card test — FirstWeFest",
@@ -40,7 +41,11 @@ export default function CardTestPage() {
             <h2 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
               {item.pillar}
             </h2>
-            <FeatureCard item={item} preload />
+            <FeatureCard item={item} preload>
+              {item.overlayUrl ? null : (
+                <ShapeOverlay seed={`dummy-${item.pillar}`} />
+              )}
+            </FeatureCard>
           </li>
         ))}
       </ul>

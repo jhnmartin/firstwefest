@@ -1,4 +1,5 @@
 import Image from "next/image";
+import type { ReactNode } from "react";
 
 export const PILLARS = ["event", "venue", "artist", "promoter"] as const;
 export type Pillar = (typeof PILLARS)[number];
@@ -17,9 +18,12 @@ export type FeatureCardItem = {
 export function FeatureCard({
   item,
   preload = false,
+  children,
 }: {
   item: FeatureCardItem;
   preload?: boolean;
+  /** Layers drawn over the image, such as a ShapeOverlay. */
+  children?: ReactNode;
 }) {
   return (
     <article
@@ -45,6 +49,7 @@ export function FeatureCard({
           className="object-cover"
         />
       ) : null}
+      {children}
     </article>
   );
 }
