@@ -7,9 +7,15 @@ import {
   RiAlignRight,
   RiArrowDownSLine,
   RiCalendarLine,
+  RiHeading,
+  RiImageLine,
+  RiPaintFill,
+  RiSparklingLine,
+  RiText,
 } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
@@ -22,6 +28,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -96,6 +103,15 @@ const TEXT_FIELDS = [
   },
   { id: "venue-name", label: "Venue name", placeholder: "" },
   { id: "venue-address", label: "Venue address", placeholder: "" },
+];
+
+// The design elements a flyer can be built from. Cards only for now.
+const DESIGN_COMPONENTS = [
+  { id: "heading", label: "Heading", icon: RiHeading },
+  { id: "text", label: "Text", icon: RiText },
+  { id: "background", label: "Background", icon: RiPaintFill },
+  { id: "image", label: "Image", icon: RiImageLine },
+  { id: "effect", label: "Effect", icon: RiSparklingLine },
 ];
 
 // One collapsible section of the toolbox.
@@ -339,7 +355,27 @@ export function KitBuilder() {
             Design
           </h2>
         </SidebarHeader>
-        <SidebarContent />
+        <SidebarContent>
+          {/* The component registry: one square card per design element,
+              scrolling sideways. */}
+          <ScrollArea aria-label="Component registry" className="w-full">
+            <ul className="flex w-max gap-2 px-2 pb-3">
+              {DESIGN_COMPONENTS.map(({ id, label, icon: Icon }) => (
+                <li key={id}>
+                  <Card size="sm" className="size-30 justify-between">
+                    <CardContent>
+                      <Icon className="size-6 text-muted-foreground" />
+                    </CardContent>
+                    <CardHeader>
+                      <CardTitle>{label}</CardTitle>
+                    </CardHeader>
+                  </Card>
+                </li>
+              ))}
+            </ul>
+            <ScrollBar orientation="horizontal" />
+          </ScrollArea>
+        </SidebarContent>
       </Sidebar>
     </SidebarProvider>
   );
