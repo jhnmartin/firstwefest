@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { cn } from "@/lib/utils";
+import { resolveText, type Details } from "./details";
 import {
   FLYER,
   MIN_FONT_SIZE,
@@ -40,16 +41,72 @@ function boxStyle(element: KitElement): React.CSSProperties {
 const BOX_CLASS =
   "absolute min-h-[1lh] touch-none whitespace-pre-wrap wrap-break-word select-none";
 
+// An element's text as the flyer shows it, with detail fields filled in. A
+// field with nothing in it shows its name, dimmed.
+function ShownText({ text, details }: { text: string; details: Details }) {
+  return resolveText(text, details).map((part, index) =>
+    part.empty ? (
+      <span key={index} className="opacity-40">
+        {part.text}
+      </span>
+    ) : (
+      part.text
+    ),
+  );
+}
+
+// An element being typed into on the flyer. It shows the text as written,
+// field names and all. The browser owns the text while this is mounted, so
+// the caret stays put as each keystroke is saved.
+function EditableText({
+  element,
+  onChange,
+  onDone,
+}: {
+  element: KitElement;
+  onChange: (text: string) => void;
+  onDone: () => void;
+}) {
+  const [initial] = useState(element.text);
+  const ref = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      node.innerText = initial;
+      node.focus();
+      window.getSelection()?.selectAllChildren(node);
+    },
+    [initial],
+  );
+
+  return (
+    <div
+      ref={ref}
+      contentEditable="plaintext-only"
+      suppressContentEditableWarning
+      className={cn(BOX_CLASS, "cursor-text outline-none select-text")}
+      style={boxStyle(element)}
+      onPointerDown={(event) => event.stopPropagation()}
+      onInput={(event) => onChange(event.currentTarget.innerText)}
+      onBlur={onDone}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 // The focused asset: one frame, shown as large as the space allows. Elements
 // are laid out in frame pixels on a stage that is scaled down to fit.
 export function Canvas({
   elements,
+  details,
   selectedId,
   background,
   onSelect,
   onChange,
 }: {
   elements: KitElement[];
+  details: Details;
   selectedId: string | null;
   background: string;
   onSelect: (id: string | null) => void;
@@ -57,6 +114,9 @@ export function Canvas({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: CANVAS_DROP_ID });
   const [scale, setScale] = useState(0);
+  // The element being typed into on the flyer, if any. Double-click starts
+  // it; it ends when focus leaves.
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   // Track the frame's shown width, to know how far the stage is scaled.
   const frameRef = useCallback(
@@ -141,6 +201,7 @@ export function Canvas({
   }
 
   const selected = elements.find((element) => element.id === selectedId);
+  const editing = selected?.id === editingId;
   const stageStyle = {
     width: FLYER.width,
     height: FLYER.height,
@@ -171,16 +232,26 @@ export function Canvas({
                 style={{ backgroundColor: background }}
               >
                 <div className="origin-top-left" style={stageStyle}>
-                  {elements.map((element) => (
-                    <div
-                      key={element.id}
-                      className={cn(BOX_CLASS, "cursor-move")}
-                      style={boxStyle(element)}
-                      onPointerDown={(event) => startMove(event, element)}
-                    >
-                      {element.text}
-                    </div>
-                  ))}
+                  {elements.map((element) =>
+                    element.id === editingId ? (
+                      <EditableText
+                        key={element.id}
+                        element={element}
+                        onChange={(text) => onChange(element.id, { text })}
+                        onDone={() => setEditingId(null)}
+                      />
+                    ) : (
+                      <div
+                        key={element.id}
+                        className={cn(BOX_CLASS, "cursor-move")}
+                        style={boxStyle(element)}
+                        onPointerDown={(event) => startMove(event, element)}
+                        onDoubleClick={() => setEditingId(element.id)}
+                      >
+                        <ShownText text={element.text} details={details} />
+                      </div>
+                    ),
+                  )}
                 </div>
               </div>
 
@@ -197,23 +268,34 @@ export function Canvas({
                     className={cn(BOX_CLASS, "invisible")}
                     style={boxStyle(selected)}
                   >
-                    {selected.text}
+                    {editing ? (
+                      selected.text
+                    ) : (
+                      <ShownText text={selected.text} details={details} />
+                    )}
+                    {/* While typing, the outline stays but lets clicks
+                        through to the text. */}
                     <div
-                      className="pointer-events-auto visible absolute inset-0 cursor-move border-(length:--bw) border-blue-500 [--bw:calc(var(--px)*1.5)]"
+                      className={cn(
+                        "visible absolute inset-0 border-(length:--bw) border-blue-500 [--bw:calc(var(--px)*1.5)]",
+                        !editing && "pointer-events-auto cursor-move",
+                      )}
                       onPointerDown={(event) => startMove(event, selected)}
+                      onDoubleClick={() => setEditingId(selected.id)}
                     >
-                      {HANDLES.map((handle) => (
-                        <div
-                          key={handle.id}
-                          className={cn(
-                            "absolute size-(--hs) -translate-1/2 border-(length:--bw) border-blue-500 bg-white [--hs:calc(var(--px)*9)]",
-                            handle.className,
-                          )}
-                          onPointerDown={(event) =>
-                            startResize(event, selected, handle.id)
-                          }
-                        />
-                      ))}
+                      {!editing &&
+                        HANDLES.map((handle) => (
+                          <div
+                            key={handle.id}
+                            className={cn(
+                              "absolute size-(--hs) -translate-1/2 border-(length:--bw) border-blue-500 bg-white [--hs:calc(var(--px)*9)]",
+                              handle.className,
+                            )}
+                            onPointerDown={(event) =>
+                              startResize(event, selected, handle.id)
+                            }
+                          />
+                        ))}
                     </div>
                   </div>
                 </div>

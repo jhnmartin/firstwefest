@@ -5,6 +5,7 @@ import {
   RiText,
   type RemixiconComponentType,
 } from "@remixicon/react";
+import { resolveText, type Details } from "./details";
 
 // The flyer is the first asset in a kit. 4:5 is the Instagram feed portrait
 // size. Element positions and sizes are in these pixels, whatever size the
@@ -90,7 +91,11 @@ export function registryEntry(type: ElementType) {
   return REGISTRY.find((item) => item.type === type)!;
 }
 
-// What a layer is called in the layers list: its text, like Figma.
-export function layerName(element: KitElement) {
-  return element.text.trim() || registryEntry(element.type).label;
+// What a layer is called in the layers list: its text as shown, like Figma.
+export function layerName(element: KitElement, details: Details) {
+  const shown = resolveText(element.text, details)
+    .map((part) => part.text)
+    .join("")
+    .trim();
+  return shown || registryEntry(element.type).label;
 }

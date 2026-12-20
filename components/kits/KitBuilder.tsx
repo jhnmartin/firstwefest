@@ -25,11 +25,9 @@ import {
   RiArrowLeftSLine,
   RiArrowRightSLine,
   RiArtboardLine,
-  RiCalendarLine,
   RiDeleteBinLine,
 } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import {
   Collapsible,
   CollapsibleContent,
@@ -41,13 +39,6 @@ import {
   EmptyHeader,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import {
   Sidebar,
   SidebarContent,
@@ -70,7 +61,16 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { CANVAS_DROP_ID, Canvas } from "./Canvas";
+import {
+  DoorsDetails,
+  EventDetails,
+  LineupDetails,
+  PresenterDetails,
+  TicketDetails,
+  VenueDetails,
+} from "./DetailsPanel";
 import { Inspector } from "./Inspector";
+import { EMPTY_DETAILS, type Details } from "./details";
 import {
   FLYER,
   REGISTRY,
@@ -98,16 +98,6 @@ const detectCollision: CollisionDetection = (args) => {
     ),
   });
 };
-
-const TEXT_FIELDS = [
-  {
-    id: "doors-custom-text",
-    label: "Doors custom text",
-    placeholder: "e.g. Doors at 9, 21+",
-  },
-  { id: "venue-name", label: "Venue name", placeholder: "" },
-  { id: "venue-address", label: "Venue address", placeholder: "" },
-];
 
 // One collapsible section of the toolbox.
 function ToolGroup({
@@ -138,58 +128,6 @@ function ToolGroup({
         </CollapsibleContent>
       </SidebarGroup>
     </Collapsible>
-  );
-}
-
-// A date picker with a time input beside it.
-function DateTimeField({ id, label }: { id: string; label: string }) {
-  const [open, setOpen] = useState(false);
-  const [date, setDate] = useState<Date | undefined>();
-
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <div className="flex gap-2">
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverTrigger
-            render={
-              <Button
-                id={id}
-                variant="outline"
-                className="min-w-0 flex-1 justify-between font-normal"
-              />
-            }
-          >
-            <span className="truncate">
-              {date
-                ? date.toLocaleDateString(undefined, {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })
-                : "Pick a date"}
-            </span>
-            <RiCalendarLine data-icon="inline-end" />
-          </PopoverTrigger>
-          <PopoverContent className="w-auto overflow-hidden p-0" align="start">
-            <Calendar
-              mode="single"
-              selected={date}
-              onSelect={(next) => {
-                setDate(next);
-                setOpen(false);
-              }}
-            />
-          </PopoverContent>
-        </Popover>
-        <Input
-          type="time"
-          name={`${id}-time`}
-          aria-label={`${label} time`}
-          className="w-24 shrink-0"
-        />
-      </div>
-    </Field>
   );
 }
 
@@ -252,11 +190,13 @@ function ToolButton({
 // One line in the layers list. Drag it to reorder.
 function LayerItem({
   element,
+  details,
   isSelected,
   onSelect,
   onRemove,
 }: {
   element: KitElement;
+  details: Details;
   isSelected: boolean;
   onSelect: () => void;
   onRemove: () => void;
@@ -289,7 +229,7 @@ function LayerItem({
         {...listeners}
       >
         <Icon />
-        <span>{layerName(element)}</span>
+        <span>{layerName(element, details)}</span>
       </SidebarMenuButton>
       <SidebarMenuAction
         showOnHover
@@ -307,11 +247,13 @@ function LayerItem({
 // rest of the sidebar.
 function Layers({
   elements,
+  details,
   selectedId,
   onSelect,
   onRemove,
 }: {
   elements: KitElement[];
+  details: Details;
   selectedId: string | null;
   onSelect: (id: string) => void;
   onRemove: (id: string) => void;
@@ -346,6 +288,7 @@ function Layers({
               <LayerItem
                 key={element.id}
                 element={element}
+                details={details}
                 isSelected={element.id === selectedId}
                 onSelect={() => onSelect(element.id)}
                 onRemove={() => onRemove(element.id)}
@@ -359,6 +302,9 @@ function Layers({
 }
 
 export function KitBuilder() {
+  const [details, setDetails] = useState<Details>(EMPTY_DETAILS);
+  const updateDetails = (patch: Partial<Details>) =>
+    setDetails((current) => ({ ...current, ...patch }));
   const [elements, setElements] = useState<KitElement[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [background, setBackground] = useState("#0a0a0a");
@@ -478,7 +424,8 @@ export function KitBuilder() {
                 panel === "asset" && "-translate-x-1/2",
               )}
             >
-              {/* The kit: its assets and the event's details. */}
+              {/* The kit: its assets and the event's details, which text
+                  elements can show. */}
               <div
                 className="no-scrollbar flex w-1/2 flex-col overflow-y-auto"
                 inert={panel !== "kit"}
@@ -498,22 +445,23 @@ export function KitBuilder() {
                   </SidebarMenu>
                 </ToolGroup>
 
-                <ToolGroup title="Details">
-                  <FieldGroup className="px-2 pb-2">
-                    <DateTimeField id="doors-open" label="Doors open" />
-                    <DateTimeField id="doors-close" label="Doors close" />
-                    {TEXT_FIELDS.map((field) => (
-                      <Field key={field.id}>
-                        <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
-                        <Input
-                          id={field.id}
-                          name={field.id}
-                          placeholder={field.placeholder}
-                          autoComplete="off"
-                        />
-                      </Field>
-                    ))}
-                  </FieldGroup>
+                <ToolGroup title="Event">
+                  <EventDetails details={details} update={updateDetails} />
+                </ToolGroup>
+                <ToolGroup title="Doors">
+                  <DoorsDetails details={details} update={updateDetails} />
+                </ToolGroup>
+                <ToolGroup title="Venue">
+                  <VenueDetails details={details} update={updateDetails} />
+                </ToolGroup>
+                <ToolGroup title="Lineup">
+                  <LineupDetails details={details} update={updateDetails} />
+                </ToolGroup>
+                <ToolGroup title="Tickets & entry">
+                  <TicketDetails details={details} update={updateDetails} />
+                </ToolGroup>
+                <ToolGroup title="Presenters">
+                  <PresenterDetails details={details} update={updateDetails} />
                 </ToolGroup>
               </div>
 
@@ -536,6 +484,7 @@ export function KitBuilder() {
                 <ToolGroup title="Layers" grow>
                   <Layers
                     elements={elements}
+                    details={details}
                     selectedId={selectedId}
                     onSelect={setSelectedId}
                     onRemove={remove}
@@ -552,6 +501,7 @@ export function KitBuilder() {
           <SidebarTrigger className="absolute top-2 left-2 z-10 md:hidden" />
           <Canvas
             elements={elements}
+            details={details}
             selectedId={selectedId}
             background={background}
             onSelect={setSelectedId}

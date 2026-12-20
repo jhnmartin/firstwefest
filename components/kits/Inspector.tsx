@@ -1,6 +1,21 @@
 "use client";
 
-import { RiAlignCenter, RiAlignLeft, RiAlignRight } from "@remixicon/react";
+import { useRef } from "react";
+import {
+  RiAlignCenter,
+  RiAlignLeft,
+  RiAlignRight,
+  RiBracesLine,
+} from "@remixicon/react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Empty,
   EmptyDescription,
@@ -25,6 +40,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { TOKEN_GROUPS, tokenText } from "./details";
 import {
   FONTS,
   MIN_FONT_SIZE,
@@ -60,6 +76,63 @@ function NumberField({
           if (!Number.isNaN(next)) onChange(Math.max(min ?? -Infinity, next));
         }}
       />
+    </Field>
+  );
+}
+
+// The element's text, with a menu that drops a detail field in at the caret.
+function TextEditor({
+  text,
+  onChange,
+}: {
+  text: string;
+  onChange: (text: string) => void;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+
+  function insert(label: string) {
+    const area = ref.current;
+    const start = area?.selectionStart ?? text.length;
+    const end = area?.selectionEnd ?? text.length;
+    const token = tokenText(label);
+    onChange(text.slice(0, start) + token + text.slice(end));
+    // Put the caret after the field once the new text is in.
+    requestAnimationFrame(() => {
+      area?.focus();
+      area?.setSelectionRange(start + token.length, start + token.length);
+    });
+  }
+
+  return (
+    <Field>
+      <FieldLabel htmlFor="element-text">Text</FieldLabel>
+      <Textarea
+        ref={ref}
+        id="element-text"
+        value={text}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button variant="outline" />}>
+          <RiBracesLine data-icon="inline-start" />
+          Insert detail
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-48">
+          {TOKEN_GROUPS.map((group) => (
+            <DropdownMenuGroup key={group.label}>
+              <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+              {group.tokens.map((token) => (
+                <DropdownMenuItem
+                  key={token.label}
+                  onClick={() => insert(token.label)}
+                >
+                  {token.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </Field>
   );
 }
@@ -109,14 +182,10 @@ export function Inspector({
     <FieldGroup className="p-4">
       <FieldSet>
         <FieldLegend>{registryEntry(element.type).label}</FieldLegend>
-        <Field>
-          <FieldLabel htmlFor="element-text">Text</FieldLabel>
-          <Textarea
-            id="element-text"
-            value={element.text}
-            onChange={(event) => onChange({ text: event.target.value })}
-          />
-        </Field>
+        <TextEditor
+          text={element.text}
+          onChange={(text) => onChange({ text })}
+        />
         <Field>
           <FieldLabel htmlFor="element-font">Font</FieldLabel>
           <Select
