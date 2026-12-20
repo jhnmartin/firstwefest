@@ -1,5 +1,10 @@
 import type { Metadata } from "next";
-import { RiArrowDownSLine } from "@remixicon/react";
+import {
+  RiAlignCenter,
+  RiAlignLeft,
+  RiAlignRight,
+  RiArrowDownSLine,
+} from "@remixicon/react";
 import {
   Collapsible,
   CollapsibleContent,
@@ -7,6 +12,14 @@ import {
 } from "@/components/ui/collapsible";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sidebar,
   SidebarContent,
@@ -18,6 +31,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 export const metadata: Metadata = {
   title: "Kits — FirstWeFest",
@@ -48,6 +62,47 @@ const DETAIL_FIELDS = [
   },
 ];
 
+// Placeholder style options, to be refined.
+const FONTS = [
+  { label: "Anton", value: "anton" },
+  { label: "Figtree", value: "figtree" },
+  { label: "Geist Mono", value: "geist-mono" },
+];
+
+const FONT_FIELDS = [
+  { id: "heading-font", label: "Heading font", defaultValue: "anton" },
+  { id: "body-font", label: "Body font", defaultValue: "figtree" },
+];
+
+const COLOR_FIELDS = [
+  { id: "background-color", label: "Background", defaultValue: "#0a0a0a" },
+  { id: "text-color", label: "Text", defaultValue: "#ffffff" },
+  { id: "accent-color", label: "Accent", defaultValue: "#bef264" },
+];
+
+// One collapsible section of the toolbox.
+function ToolGroup({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Collapsible defaultOpen>
+      <SidebarGroup>
+        <SidebarGroupLabel render={<CollapsibleTrigger />}>
+          {title}
+          <RiArrowDownSLine className="ml-auto transition-transform in-data-panel-open:rotate-180" />
+        </SidebarGroupLabel>
+        <CollapsibleContent>
+          <SidebarGroupContent>{children}</SidebarGroupContent>
+        </CollapsibleContent>
+      </SidebarGroup>
+    </Collapsible>
+  );
+}
+
 export default function KitsPage() {
   return (
     <SidebarProvider className="h-svh">
@@ -60,32 +115,76 @@ export default function KitsPage() {
           </h1>
         </SidebarHeader>
         <SidebarContent>
-          <Collapsible defaultOpen>
-            <SidebarGroup>
-              <SidebarGroupLabel render={<CollapsibleTrigger />}>
-                Details
-                <RiArrowDownSLine className="ml-auto transition-transform in-data-panel-open:rotate-180" />
-              </SidebarGroupLabel>
-              <CollapsibleContent>
-                <SidebarGroupContent>
-                  <FieldGroup className="px-2 pb-2">
-                    {DETAIL_FIELDS.map((field) => (
-                      <Field key={field.id}>
-                        <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
-                        <Input
-                          id={field.id}
-                          name={field.id}
-                          type={field.type}
-                          placeholder={field.placeholder}
-                          autoComplete="off"
-                        />
-                      </Field>
-                    ))}
-                  </FieldGroup>
-                </SidebarGroupContent>
-              </CollapsibleContent>
-            </SidebarGroup>
-          </Collapsible>
+          <ToolGroup title="Details">
+            <FieldGroup className="px-2 pb-2">
+              {DETAIL_FIELDS.map((field) => (
+                <Field key={field.id}>
+                  <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
+                  <Input
+                    id={field.id}
+                    name={field.id}
+                    type={field.type}
+                    placeholder={field.placeholder}
+                    autoComplete="off"
+                  />
+                </Field>
+              ))}
+            </FieldGroup>
+          </ToolGroup>
+
+          <ToolGroup title="Style">
+            <FieldGroup className="px-2 pb-2">
+              {FONT_FIELDS.map((field) => (
+                <Field key={field.id}>
+                  <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
+                  <Select items={FONTS} defaultValue={field.defaultValue}>
+                    <SelectTrigger id={field.id} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {FONTS.map((font) => (
+                          <SelectItem key={font.value} value={font.value}>
+                            {font.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              ))}
+              {COLOR_FIELDS.map((field) => (
+                <Field key={field.id} orientation="horizontal">
+                  <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
+                  <Input
+                    id={field.id}
+                    name={field.id}
+                    type="color"
+                    defaultValue={field.defaultValue}
+                    className="w-12 p-0.5"
+                  />
+                </Field>
+              ))}
+              <Field>
+                <FieldLabel>Text alignment</FieldLabel>
+                <ToggleGroup
+                  defaultValue={["center"]}
+                  variant="outline"
+                  aria-label="Text alignment"
+                >
+                  <ToggleGroupItem value="left" aria-label="Left">
+                    <RiAlignLeft />
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="center" aria-label="Center">
+                    <RiAlignCenter />
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="right" aria-label="Right">
+                    <RiAlignRight />
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              </Field>
+            </FieldGroup>
+          </ToolGroup>
         </SidebarContent>
       </Sidebar>
 
