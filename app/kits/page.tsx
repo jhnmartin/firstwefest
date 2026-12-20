@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { KitBuilder } from "@/components/KitBuilder";
+import { KitBuilder } from "@/components/kits/KitBuilder";
 
 export const metadata: Metadata = {
   title: "Kits — FirstWeFest",
