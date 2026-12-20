@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { RiArrowDownSLine } from "@remixicon/react";
 import {
   Collapsible,
@@ -56,12 +55,9 @@ export default function KitsPage() {
           sidebar becomes a sheet opened from the trigger in the top bar. */}
       <Sidebar>
         <SidebarHeader>
-          <Link
-            href="/"
-            className="px-2 py-1 font-display text-xl uppercase leading-none"
-          >
-            First<span className="text-lime-300">We</span>Fest
-          </Link>
+          <h1 className="px-2 py-1 text-xl font-extrabold uppercase leading-none text-primary">
+            Kits
+          </h1>
         </SidebarHeader>
         <SidebarContent>
           <Collapsible defaultOpen>
@@ -95,12 +91,7 @@ export default function KitsPage() {
 
       <SidebarInset className="min-h-0 min-w-0">
         <header className="flex shrink-0 items-center justify-between gap-6 border-b px-3 py-2 md:px-4">
-          <div className="flex items-center gap-2">
-            <SidebarTrigger />
-            <h1 className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
-              Kits
-            </h1>
-          </div>
+          <SidebarTrigger />
           <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
             Untitled event
           </p>
