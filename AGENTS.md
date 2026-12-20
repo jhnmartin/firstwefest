@@ -36,3 +36,15 @@ work.
 
 <!-- To turn this off, run npx convex ai-files disable. -->
 <!-- END:convex-agent-rules -->
+
+## UI is built with shadcn components
+
+All UI uses shadcn/ui components from `components/ui/`. Do not hand-roll markup
+for something shadcn already provides (sidebar, menus, dialogs, form fields,
+empty states, separators, and so on).
+
+- Load the `shadcn` skill in `.claude/skills/shadcn/` before writing UI.
+- Add missing components with `npx shadcn@latest add <name>`; don't copy them in
+  by hand.
+- This project uses the Base UI flavour (`render`, not `asChild`) and Remix
+  icons (`@remixicon/react`), as set in `components.json`.
