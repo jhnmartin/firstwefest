@@ -1,8 +1,8 @@
 import { useCallback, useReducer } from "react";
-import type { KitElement } from "./model";
+import type { Background, KitElement } from "./model";
 
 // Everything undo and redo cover: the focused asset's design.
-export type Doc = { elements: KitElement[]; background: string };
+export type Doc = { elements: KitElement[]; background: Background };
 
 type State = {
   past: Doc[];
@@ -34,9 +34,7 @@ function reducer(state: State, action: Action): State {
         action.key === state.key &&
         (action.key.startsWith(GESTURE) || action.time - state.time < FOLD_MS);
       return {
-        past: folds
-          ? state.past
-          : [...state.past, state.present].slice(-LIMIT),
+        past: folds ? state.past : [...state.past, state.present].slice(-LIMIT),
         present,
         future: [],
         key: action.key ?? null,
@@ -81,8 +79,7 @@ export function useHistory(initial: Doc) {
 
   // Changes sharing a key fold into one undo step while they keep coming.
   const apply: Apply = useCallback(
-    (update, key) =>
-      dispatch({ type: "apply", update, key, time: Date.now() }),
+    (update, key) => dispatch({ type: "apply", update, key, time: Date.now() }),
     [],
   );
   const undo = useCallback(() => dispatch({ type: "undo" }), []);

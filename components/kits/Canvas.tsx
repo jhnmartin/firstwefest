@@ -7,21 +7,25 @@ import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
-import { resolveText, type Details } from "./details";
+import { ElementContent, boxClass, boxStyle } from "./ElementView";
+import type { Details } from "./details";
 import { GESTURE } from "./history";
 import {
   FLYER,
   MIN_FONT_SIZE,
-  MIN_WIDTH,
-  fontFamily,
+  MIN_SIZE,
+  backgroundStyle,
   measureBox,
   unionBox,
+  type Background,
+  type ElementPatch,
   type KitElement,
+  type TextElement,
 } from "./model";
 
 export const CANVAS_DROP_ID = "canvas";
 
-type Handle = "nw" | "ne" | "sw" | "se" | "w" | "e";
+type Handle = "nw" | "ne" | "sw" | "se" | "w" | "e" | "n" | "s";
 
 const HANDLES: { id: Handle; className: string }[] = [
   { id: "nw", className: "top-0 left-0 cursor-nwse-resize" },
@@ -30,6 +34,8 @@ const HANDLES: { id: Handle; className: string }[] = [
   { id: "se", className: "top-full left-full cursor-nwse-resize" },
   { id: "w", className: "top-1/2 left-0 cursor-ew-resize" },
   { id: "e", className: "top-1/2 left-full cursor-ew-resize" },
+  { id: "n", className: "top-0 left-1/2 cursor-ns-resize" },
+  { id: "s", className: "top-full left-1/2 cursor-ns-resize" },
 ];
 
 const MIN_ZOOM = 0.25;
@@ -44,22 +50,6 @@ const FIT: View = { zoom: 1, x: 0, y: 0 };
 type Guides = { x: number[]; y: number[] };
 type Rect = { left: number; top: number; width: number; height: number };
 
-function boxStyle(element: KitElement): React.CSSProperties {
-  return {
-    left: element.x,
-    top: element.y,
-    width: element.width,
-    fontFamily: fontFamily(element.font),
-    fontSize: element.fontSize,
-    lineHeight: element.lineHeight,
-    color: element.color,
-    textAlign: element.align,
-  };
-}
-
-const BOX_CLASS =
-  "absolute min-h-[1lh] touch-none whitespace-pre-wrap wrap-break-word select-none";
-
 // Find the smallest shift that lines one of the points up with one of the
 // targets, and the targets that then have a point on them.
 function snap(points: number[], targets: number[], distance: number) {
@@ -67,7 +57,10 @@ function snap(points: number[], targets: number[], distance: number) {
   for (const point of points) {
     for (const target of targets) {
       const gap = target - point;
-      if (Math.abs(gap) <= distance && Math.abs(gap) < Math.abs(shift ?? Infinity)) {
+      if (
+        Math.abs(gap) <= distance &&
+        Math.abs(gap) < Math.abs(shift ?? Infinity)
+      ) {
         shift = gap;
       }
     }
@@ -86,20 +79,6 @@ function snap(points: number[], targets: number[], distance: number) {
   };
 }
 
-// An element's text as the flyer shows it, with detail fields filled in. A
-// field with nothing in it shows its name, dimmed.
-function ShownText({ text, details }: { text: string; details: Details }) {
-  return resolveText(text, details).map((part, index) =>
-    part.empty ? (
-      <span key={index} className="opacity-40">
-        {part.text}
-      </span>
-    ) : (
-      part.text
-    ),
-  );
-}
-
 // An element being typed into on the flyer. It shows the text as written,
 // field names and all. The browser owns the text while this is mounted, so
 // the caret stays put as each keystroke is saved.
@@ -108,7 +87,7 @@ function EditableText({
   onChange,
   onDone,
 }: {
-  element: KitElement;
+  element: TextElement;
   onChange: (text: string) => void;
   onDone: () => void;
 }) {
@@ -129,7 +108,7 @@ function EditableText({
       data-element-id={element.id}
       contentEditable="plaintext-only"
       suppressContentEditableWarning
-      className={cn(BOX_CLASS, "cursor-text outline-none select-text")}
+      className={cn(boxClass(element), "cursor-text outline-none select-text")}
       style={boxStyle(element)}
       onPointerDown={(event) => event.stopPropagation()}
       onInput={(event) => onChange(event.currentTarget.innerText)}
@@ -152,16 +131,18 @@ export function Canvas({
   menu,
   onSelect,
   onChange,
+  onPickImage,
 }: {
   elements: KitElement[];
   details: Details;
   selectedIds: string[];
-  background: string;
+  background: Background;
   // The right-click menu's content.
   menu: React.ReactNode;
   onSelect: (ids: string[]) => void;
   // Change several elements at once. Changes sharing a key are one undo step.
-  onChange: (patches: Record<string, Partial<KitElement>>, key: string) => void;
+  onChange: (patches: Record<string, ElementPatch>, key: string) => void;
+  onPickImage: (id: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: CANVAS_DROP_ID });
   const frame = useRef<HTMLDivElement | null>(null);
@@ -198,24 +179,30 @@ export function Canvas({
   );
 
   // Zoom by a factor, keeping the point under the pointer where it is.
-  const zoomAt = useCallback((factor: number, point?: { x: number; y: number }) => {
-    const rect = frame.current?.getBoundingClientRect();
-    if (!rect) return;
-    setView((current) => {
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor));
-      const ratio = zoom / current.zoom;
-      // Where the frame's centre sits with no pan.
-      const centerX = rect.left + rect.width / 2 - current.x;
-      const centerY = rect.top + rect.height / 2 - current.y;
-      const x = point?.x ?? centerX + current.x;
-      const y = point?.y ?? centerY + current.y;
-      return {
-        zoom,
-        x: x - centerX - ratio * (x - centerX - current.x),
-        y: y - centerY - ratio * (y - centerY - current.y),
-      };
-    });
-  }, []);
+  const zoomAt = useCallback(
+    (factor: number, point?: { x: number; y: number }) => {
+      const rect = frame.current?.getBoundingClientRect();
+      if (!rect) return;
+      setView((current) => {
+        const zoom = Math.min(
+          MAX_ZOOM,
+          Math.max(MIN_ZOOM, current.zoom * factor),
+        );
+        const ratio = zoom / current.zoom;
+        // Where the frame's centre sits with no pan.
+        const centerX = rect.left + rect.width / 2 - current.x;
+        const centerY = rect.top + rect.height / 2 - current.y;
+        const x = point?.x ?? centerX + current.x;
+        const y = point?.y ?? centerY + current.y;
+        return {
+          zoom,
+          x: x - centerX - ratio * (x - centerX - current.x),
+          y: y - centerY - ratio * (y - centerY - current.y),
+        };
+      });
+    },
+    [],
+  );
 
   // Wheel pans; with Ctrl or Cmd, or a trackpad pinch, it zooms. The
   // listener is added by hand because it has to be able to stop the page
@@ -251,7 +238,9 @@ export function Canvas({
     function onKey(event: KeyboardEvent) {
       if (event.code !== "Space") return;
       const target = event.target as HTMLElement;
-      if (target.closest("input, textarea, select, button, [contenteditable]")) {
+      if (
+        target.closest("input, textarea, select, button, [contenteditable]")
+      ) {
         return;
       }
       event.preventDefault();
@@ -336,13 +325,21 @@ export function Canvas({
       0,
       FLYER.width / 2,
       FLYER.width,
-      ...others.flatMap((box) => [box.x, box.x + box.width / 2, box.x + box.width]),
+      ...others.flatMap((box) => [
+        box.x,
+        box.x + box.width / 2,
+        box.x + box.width,
+      ]),
     ];
     const targetsY = [
       0,
       FLYER.height / 2,
       FLYER.height,
-      ...others.flatMap((box) => [box.y, box.y + box.height / 2, box.y + box.height]),
+      ...others.flatMap((box) => [
+        box.y,
+        box.y + box.height / 2,
+        box.y + box.height,
+      ]),
     ];
     const key = `${GESTURE}${++gesture.current}`;
 
@@ -367,9 +364,11 @@ export function Canvas({
           distance,
         );
         const snapY = snap(
-          [bounds.y, bounds.y + bounds.height / 2, bounds.y + bounds.height].map(
-            (point) => point + dy,
-          ),
+          [
+            bounds.y,
+            bounds.y + bounds.height / 2,
+            bounds.y + bounds.height,
+          ].map((point) => point + dy),
           targetsY,
           distance,
         );
@@ -390,34 +389,53 @@ export function Canvas({
     );
   }
 
-  // Side handles change the width and let the text reflow. Corner handles
-  // scale the whole element, text size included, from the opposite corner.
+  // On text, side handles change the width and let the lines reflow, and
+  // corner handles scale the whole element, text size included. Other
+  // elements resize from any handle; an image's corners keep its shape.
   function startResize(
     event: React.PointerEvent,
     element: KitElement,
     handle: Handle,
   ) {
-    const { height } = measureBox(element);
+    const start = measureBox(element);
     const west = handle.includes("w");
+    const east = handle.includes("e");
     const north = handle.includes("n");
+    const south = handle.includes("s");
     const corner = handle.length === 2;
     const key = `${GESTURE}${++gesture.current}`;
 
-    track(event, (screenX) => {
+    track(event, (screenX, screenY) => {
       const dx = screenX / scale;
-      let width = Math.max(MIN_WIDTH, element.width + (west ? -dx : dx));
-      const patch: Partial<KitElement> = {};
-      if (corner) {
-        const factor = Math.max(
-          width / element.width,
-          MIN_FONT_SIZE / element.fontSize,
-        );
-        width = element.width * factor;
-        patch.fontSize = Math.round(element.fontSize * factor);
-        if (north) patch.y = Math.round(element.y + height * (1 - factor));
+      const dy = screenY / scale;
+      let width = start.width + (west ? -dx : east ? dx : 0);
+      let height = start.height + (north ? -dy : south ? dy : 0);
+      const patch: ElementPatch = {};
+
+      if (element.type === "text") {
+        width = Math.max(MIN_SIZE, width);
+        height = start.height;
+        if (corner) {
+          const factor = Math.max(
+            width / start.width,
+            MIN_FONT_SIZE / element.fontSize,
+          );
+          width = start.width * factor;
+          height = start.height * factor;
+          patch.fontSize = Math.round(element.fontSize * factor);
+        }
+      } else {
+        width = Math.max(MIN_SIZE, width);
+        height = Math.max(MIN_SIZE, height);
+        if (corner && element.type === "image") {
+          height = (width * start.height) / start.width;
+        }
+        patch.height = Math.round(height);
       }
+
       patch.width = Math.round(width);
-      if (west) patch.x = Math.round(element.x + element.width - width);
+      if (west) patch.x = Math.round(start.x + start.width - width);
+      if (north) patch.y = Math.round(start.y + start.height - height);
       onChange({ [element.id]: patch }, key);
     });
   }
@@ -472,6 +490,19 @@ export function Canvas({
   const single = selected.length === 1 ? selected[0] : undefined;
   const editing = single !== undefined && single.id === editingId;
 
+  const handles = HANDLES.filter(
+    (handle) =>
+      single?.type !== "text" ||
+      handle.id.length === 2 ||
+      "we".includes(handle.id),
+  );
+
+  // Double-click types into text, and picks the file for an image.
+  function open(element: KitElement) {
+    if (element.type === "text") setEditingId(element.id);
+    if (element.type === "image") onPickImage(element.id);
+  }
+
   const stageStyle = {
     width: FLYER.width,
     height: FLYER.height,
@@ -508,19 +539,23 @@ export function Canvas({
           >
             {fit > 0 && (
               <>
-                {/* The artwork, clipped to the frame. */}
-                <div
-                  className="absolute inset-0 overflow-hidden rounded-lg"
-                  style={{ backgroundColor: background }}
-                >
-                  <div className="origin-top-left" style={stageStyle}>
+                {/* The artwork, clipped to the frame. The background is on
+                    the stage itself so elements can blend with it. */}
+                <div className="absolute inset-0 overflow-hidden rounded-lg">
+                  <div
+                    className="origin-top-left"
+                    style={{ ...stageStyle, ...backgroundStyle(background) }}
+                  >
                     {shown.map((element) =>
-                      element.id === editingId ? (
+                      element.id === editingId && element.type === "text" ? (
                         <EditableText
                           key={element.id}
                           element={element}
                           onChange={(text) =>
-                            onChange({ [element.id]: { text } }, `type:${element.id}`)
+                            onChange(
+                              { [element.id]: { text } },
+                              `type:${element.id}`,
+                            )
                           }
                           onDone={() => setEditingId(null)}
                         />
@@ -529,16 +564,16 @@ export function Canvas({
                           key={element.id}
                           data-element-id={element.id}
                           className={cn(
-                            BOX_CLASS,
+                            boxClass(element),
                             element.locked
                               ? "pointer-events-none"
                               : "cursor-move",
                           )}
                           style={boxStyle(element)}
                           onPointerDown={(event) => startMove(event, element)}
-                          onDoubleClick={() => setEditingId(element.id)}
+                          onDoubleClick={() => open(element)}
                         >
-                          <ShownText text={element.text} details={details} />
+                          <ElementContent element={element} details={details} />
                         </div>
                       ),
                     )}
@@ -559,14 +594,18 @@ export function Canvas({
                     return (
                       <div
                         key={element.id}
-                        className={cn(BOX_CLASS, "invisible")}
-                        style={boxStyle(element)}
+                        className={cn(boxClass(element), "invisible")}
+                        style={boxStyle(element, true)}
                       >
-                        {typing ? (
-                          element.text
-                        ) : (
-                          <ShownText text={element.text} details={details} />
-                        )}
+                        {element.type === "text" &&
+                          (typing ? (
+                            element.text
+                          ) : (
+                            <ElementContent
+                              element={element}
+                              details={details}
+                            />
+                          ))}
                         {/* While typing, the outline stays but lets clicks
                             through to the text. */}
                         <div
@@ -575,11 +614,11 @@ export function Canvas({
                             grabbable && "pointer-events-auto cursor-move",
                           )}
                           onPointerDown={(event) => startMove(event, element)}
-                          onDoubleClick={() => setEditingId(element.id)}
+                          onDoubleClick={() => open(element)}
                         >
                           {grabbable &&
                             element === single &&
-                            HANDLES.map((handle) => (
+                            handles.map((handle) => (
                               <div
                                 key={handle.id}
                                 className={cn(

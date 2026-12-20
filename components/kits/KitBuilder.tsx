@@ -70,15 +70,19 @@ import { Layers } from "./Layers";
 import { EMPTY_DETAILS, type Details } from "./details";
 import { useHistory } from "./history";
 import {
+  DEFAULT_BACKGROUND,
   FLYER,
   FRAME_BOX,
   REGISTRY,
   createElement,
   measureBox,
+  patched,
   registryEntry,
   unionBox,
+  type ElementPatch,
   type ElementType,
   type KitElement,
+  type ToolType,
 } from "./model";
 
 // How far a new element steps down and right when it would land exactly on
@@ -157,7 +161,7 @@ function ToolGroup({
 }
 
 // What follows the pointer while a tool is dragged off the toolbar.
-function ToolPreview({ type }: { type: ElementType }) {
+function ToolPreview({ type }: { type: ToolType }) {
   const { label, icon: Icon } = registryEntry(type);
   return (
     <div className="flex w-fit items-center gap-2 rounded-md border bg-popover px-3 py-2 text-xs font-medium text-popover-foreground shadow-md">
@@ -168,16 +172,10 @@ function ToolPreview({ type }: { type: ElementType }) {
 }
 
 // One tool on the toolbar. Drag it onto the flyer or the layers list, or
-// click it to add the element to the middle of the frame.
-function ToolButton({
-  type,
-  enabled,
-  onAdd,
-}: {
-  type: ElementType;
-  enabled: boolean;
-  onAdd: () => void;
-}) {
+// click it to add the element to the middle of the frame. The background
+// tool can't be dragged: clicking it opens the background for editing.
+function ToolButton({ type, onAdd }: { type: ToolType; onAdd: () => void }) {
+  const enabled = type !== "background";
   const { label, icon: Icon } = registryEntry(type);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `tool-${type}`,
@@ -193,11 +191,11 @@ function ToolButton({
             ref={setNodeRef}
             variant="ghost"
             size="icon-lg"
-            disabled={!enabled}
             aria-label={label}
             onClick={onAdd}
             className={cn(
-              "size-10 cursor-grab touch-none",
+              "size-10 touch-none",
+              enabled && "cursor-grab",
               isDragging && "opacity-40",
             )}
             {...listeners}
@@ -253,7 +251,7 @@ export function KitBuilder() {
   // The design, with undo and redo.
   const { doc, apply, undo, redo, canUndo, canRedo } = useHistory({
     elements: [],
-    background: "#0a0a0a",
+    background: DEFAULT_BACKGROUND,
   });
   const { elements, background } = doc;
 
@@ -265,6 +263,10 @@ export function KitBuilder() {
   // picked from it, which slides in over the kit.
   const [panel, setPanel] = useState<"kit" | "asset">("kit");
   const [dragging, setDragging] = useState<ElementType | null>(null);
+  // The file picker, and what the picked image is for: an element's id, or
+  // the background.
+  const fileInput = useRef<HTMLInputElement>(null);
+  const pickTarget = useRef("");
 
   // A small drag distance, so a click on a tool still counts.
   const sensors = useSensors(
@@ -281,22 +283,63 @@ export function KitBuilder() {
     update: (elements: KitElement[]) => KitElement[],
     key?: string,
   ) {
-    apply((current) => ({ ...current, elements: update(current.elements) }), key);
+    apply(
+      (current) => ({ ...current, elements: update(current.elements) }),
+      key,
+    );
   }
 
   // Change several elements at once.
-  function patch(patches: Record<string, Partial<KitElement>>, key?: string) {
+  function patch(patches: Record<string, ElementPatch>, key?: string) {
     setElements(
       (current) =>
         current.map((element) =>
-          patches[element.id] ? { ...element, ...patches[element.id] } : element,
+          patches[element.id] ? patched(element, patches[element.id]) : element,
         ),
       key,
     );
   }
 
+  function pickImage(target: string) {
+    pickTarget.current = target;
+    fileInput.current?.click();
+  }
+
+  // Put the picked file to use. It is held in this tab only.
+  function handleFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    // Let the same file be picked again later.
+    event.target.value = "";
+    if (!file) return;
+    const src = URL.createObjectURL(file);
+    const target = pickTarget.current;
+
+    if (target === "background") {
+      apply((current) => ({
+        ...current,
+        background: { ...current.background, kind: "image", src },
+      }));
+      return;
+    }
+    // Reshape the element to the picture's proportions, keeping its width.
+    const image = new Image();
+    image.onload = () => {
+      const element = elements.find((item) => item.id === target);
+      if (!element) return;
+      patch({
+        [target]: {
+          src,
+          height: Math.round(
+            (element.width * image.naturalHeight) / image.naturalWidth,
+          ),
+        },
+      });
+    };
+    image.src = src;
+  }
+
   // The same change to everything selected.
-  function patchSelection(change: Partial<KitElement>, key?: string) {
+  function patchSelection(change: ElementPatch, key?: string) {
     patch(Object.fromEntries(ids.map((id) => [id, change])), key);
   }
 
@@ -318,6 +361,15 @@ export function KitBuilder() {
     }
     setElements((current) => [...current, ...placed]);
     setSelectedIds(placed.map((element) => element.id));
+    return placed;
+  }
+
+  // What a click on a tool does.
+  function runTool(type: ToolType) {
+    if (type === "background") return setSelectedIds([]);
+    const [added] = insert([createElement(type)]);
+    // A new image goes straight to choosing its picture.
+    if (type === "image") pickImage(added.id);
   }
 
   const actions: ElementActions = {
@@ -358,7 +410,7 @@ export function KitBuilder() {
     }));
     if (boxes.length === 0) return;
     const target = boxes.length === 1 ? FRAME_BOX : unionBox(boxes);
-    const patches: Record<string, Partial<KitElement>> = {};
+    const patches: Record<string, ElementPatch> = {};
 
     if (mode === "distribute-x" || mode === "distribute-y") {
       // Even gaps between the elements, the outer two staying put.
@@ -410,20 +462,21 @@ export function KitBuilder() {
       return;
     }
 
-    if (!active.data.current?.type || !over) return;
+    const type = active.data.current?.type as ElementType | undefined;
+    if (!type || !over) return;
 
     const dropped = active.rect.current.translated;
     if (over.id === CANVAS_DROP_ID && dropped) {
       // Place the element where the tool was let go, in frame pixels.
       const scale = over.rect.width / FLYER.width;
       insert([
-        createElement({
+        createElement(type, {
           x: (dropped.left + dropped.width / 2 - over.rect.left) / scale,
           y: (dropped.top + dropped.height / 2 - over.rect.top) / scale,
         }),
       ]);
     } else {
-      insert([createElement()]);
+      insert([createElement(type)]);
     }
   }
 
@@ -448,8 +501,10 @@ export function KitBuilder() {
       if (mod && key === "v") return run(actions.paste);
       if (mod && key === "d") return run(actions.duplicate);
       if (mod && key === "a") return run(actions.selectAll);
-      if (mod && event.shiftKey && key === "l") return run(actions.toggleLocked);
-      if (mod && event.shiftKey && key === "h") return run(actions.toggleHidden);
+      if (mod && event.shiftKey && key === "l")
+        return run(actions.toggleLocked);
+      if (mod && event.shiftKey && key === "h")
+        return run(actions.toggleHidden);
       if (key === "]") {
         return run(() => actions.reorder(mod ? "forward" : "front"));
       }
@@ -605,6 +660,7 @@ export function KitBuilder() {
             }
             onSelect={setSelectedIds}
             onChange={patch}
+            onPickImage={pickImage}
           />
           {/* The toolbar: every element that can be added, then undo and
               redo, always in reach at the foot of the canvas. */}
@@ -613,13 +669,8 @@ export function KitBuilder() {
             aria-label="Elements"
             className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border bg-popover p-1.5 shadow-lg"
           >
-            {REGISTRY.map(({ type, enabled }) => (
-              <ToolButton
-                key={type}
-                type={type}
-                enabled={enabled}
-                onAdd={() => insert([createElement()])}
-              />
+            {REGISTRY.map(({ type }) => (
+              <ToolButton key={type} type={type} onAdd={() => runTool(type)} />
             ))}
             <Separator orientation="vertical" className="mx-1 h-6!" />
             <ActionButton
@@ -661,16 +712,28 @@ export function KitBuilder() {
                 )
               }
               onArrange={arrange}
-              onBackgroundChange={(color) =>
+              onBackgroundChange={(change) =>
                 apply(
-                  (current) => ({ ...current, background: color }),
-                  "background",
+                  (current) => ({
+                    ...current,
+                    background: { ...current.background, ...change },
+                  }),
+                  `background:${Object.keys(change).join()}`,
                 )
               }
+              onPickImage={pickImage}
             />
           </SidebarContent>
         </Sidebar>
       </SidebarProvider>
+
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={handleFile}
+      />
 
       <DragOverlay dropAnimation={null}>
         {dragging && <ToolPreview type={dragging} />}

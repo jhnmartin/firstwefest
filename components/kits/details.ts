@@ -66,7 +66,9 @@ export function formatTime(time: string) {
   const [hours, minutes] = time.split(":").map(Number);
   const hour = hours % 12 || 12;
   const suffix = hours < 12 ? "AM" : "PM";
-  return minutes ? `${hour}:${String(minutes).padStart(2, "0")} ${suffix}` : `${hour} ${suffix}`;
+  return minutes
+    ? `${hour}:${String(minutes).padStart(2, "0")} ${suffix}`
+    : `${hour} ${suffix}`;
 }
 
 const ACT_SEPARATOR = " · ";
@@ -96,7 +98,8 @@ export const TOKEN_GROUPS: { label: string; tokens: Token[] }[] = [
       // The time when there is one, else the date.
       {
         label: "Doors open",
-        value: (d) => formatTime(d.doorsOpenTime) || formatDate(d.doorsOpenDate),
+        value: (d) =>
+          formatTime(d.doorsOpenTime) || formatDate(d.doorsOpenDate),
       },
       {
         label: "Doors close",

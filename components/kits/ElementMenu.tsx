@@ -57,7 +57,10 @@ export function ElementMenuItems({
       </ContextMenuGroup>
       <ContextMenuSeparator />
       <ContextMenuGroup>
-        <ContextMenuItem disabled={none} onClick={() => actions.reorder("front")}>
+        <ContextMenuItem
+          disabled={none}
+          onClick={() => actions.reorder("front")}
+        >
           Bring to front <ContextMenuShortcut>]</ContextMenuShortcut>
         </ContextMenuItem>
         <ContextMenuItem
@@ -72,7 +75,10 @@ export function ElementMenuItems({
         >
           Send backward <ContextMenuShortcut>⌘[</ContextMenuShortcut>
         </ContextMenuItem>
-        <ContextMenuItem disabled={none} onClick={() => actions.reorder("back")}>
+        <ContextMenuItem
+          disabled={none}
+          onClick={() => actions.reorder("back")}
+        >
           Send to back <ContextMenuShortcut>[</ContextMenuShortcut>
         </ContextMenuItem>
       </ContextMenuGroup>

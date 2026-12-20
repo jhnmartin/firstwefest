@@ -12,6 +12,7 @@ import {
   RiAlignLeft,
   RiAlignRight,
   RiBracesLine,
+  RiImageAddLine,
   RiLayoutColumnLine,
   RiLayoutRowLine,
   type RemixiconComponentType,
@@ -32,12 +33,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
-import {
   Field,
   FieldGroup,
   FieldLabel,
@@ -53,29 +48,67 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { TOKEN_GROUPS, tokenText } from "./details";
 import {
+  BLENDS,
+  CASES,
+  EFFECTS,
+  EFFECT_BLEND,
+  FITS,
   FONTS,
   MIN_FONT_SIZE,
-  MIN_WIDTH,
-  registryEntry,
+  MIN_SIZE,
+  WEIGHTS,
   type Align,
+  type Background,
+  type BackgroundKind,
+  type EffectElement,
+  type EffectKind,
+  type ElementPatch,
+  type ImageElement,
   type KitElement,
+  type TextElement,
 } from "./model";
+
+type Change = (patch: ElementPatch) => void;
+
+function Section({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <FieldSet>
+      <FieldLegend>{title}</FieldLegend>
+      {children}
+    </FieldSet>
+  );
+}
+
+// Fields side by side.
+function Row({ children }: { children: React.ReactNode }) {
+  return <div className="grid grid-cols-2 gap-3">{children}</div>;
+}
 
 function NumberField({
   id,
   label,
   value,
   min,
+  step,
   onChange,
 }: {
   id: string;
   label: string;
   value: number;
   min?: number;
+  step?: number;
   onChange: (value: number) => void;
 }) {
   return (
@@ -86,11 +119,115 @@ function NumberField({
         type="number"
         value={value}
         min={min}
+        step={step}
         onChange={(event) => {
           const next = event.target.valueAsNumber;
           if (!Number.isNaN(next)) onChange(Math.max(min ?? -Infinity, next));
         }}
       />
+    </Field>
+  );
+}
+
+function SliderField({
+  label,
+  value,
+  min = 0,
+  max = 100,
+  step = 1,
+  unit = "",
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <Field>
+      <div className="flex items-center justify-between">
+        <FieldLabel>{label}</FieldLabel>
+        <span className="text-xs text-muted-foreground tabular-nums">
+          {value}
+          {unit}
+        </span>
+      </div>
+      <Slider
+        aria-label={label}
+        value={[value]}
+        min={min}
+        max={max}
+        step={step}
+        onValueChange={(next) => onChange(Array.isArray(next) ? next[0] : next)}
+      />
+    </Field>
+  );
+}
+
+function ColorField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        type="color"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="p-0.5"
+      />
+    </Field>
+  );
+}
+
+function SelectField<Value extends string>({
+  id,
+  label,
+  value,
+  items,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: Value;
+  items: readonly { label: string; value: Value }[];
+  onChange: (value: Value) => void;
+}) {
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Select
+        items={items}
+        value={value}
+        onValueChange={(next) => {
+          if (next) onChange(next as Value);
+        }}
+      >
+        <SelectTrigger id={id} className="w-full">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {items.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
     </Field>
   );
 }
@@ -233,95 +370,35 @@ function TextEditor({
   );
 }
 
-// The design editor for the selected element. With nothing selected it
-// edits the asset itself.
-export function Inspector({
-  selection,
-  background,
+function TextControls({
+  element,
   onChange,
-  onArrange,
-  onBackgroundChange,
 }: {
-  selection: KitElement[];
-  background: string;
-  onChange: (patch: Partial<KitElement>) => void;
-  onArrange: (arrange: Arrange) => void;
-  onBackgroundChange: (color: string) => void;
+  element: TextElement;
+  onChange: Change;
 }) {
-  const [element] = selection;
-
-  if (!element) {
-    return (
-      <FieldGroup className="p-4">
-        <FieldSet>
-          <FieldLegend>Flyer</FieldLegend>
-          <Field orientation="horizontal">
-            <FieldLabel htmlFor="asset-background">Background</FieldLabel>
-            <Input
-              id="asset-background"
-              type="color"
-              value={background}
-              onChange={(event) => onBackgroundChange(event.target.value)}
-              className="w-12 p-0.5"
-            />
-          </Field>
-        </FieldSet>
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyTitle>Nothing selected</EmptyTitle>
-            <EmptyDescription>
-              Select an element to edit its design.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      </FieldGroup>
-    );
-  }
-
-  if (selection.length > 1) {
-    return (
-      <FieldGroup className="p-4">
-        <FieldSet>
-          <FieldLegend>{selection.length} elements</FieldLegend>
-          <ArrangeTools count={selection.length} onArrange={onArrange} />
-        </FieldSet>
-      </FieldGroup>
-    );
-  }
-
   return (
-    <FieldGroup className="p-4">
-      <ArrangeTools count={1} onArrange={onArrange} />
-      <FieldSet>
-        <FieldLegend>{registryEntry(element.type).label}</FieldLegend>
+    <>
+      <Section title="Text">
         <TextEditor
           text={element.text}
           onChange={(text) => onChange({ text })}
         />
-        <Field>
-          <FieldLabel htmlFor="element-font">Font</FieldLabel>
-          <Select
-            items={FONTS}
-            value={element.font}
-            onValueChange={(value) => {
-              if (value) onChange({ font: value });
-            }}
-          >
-            <SelectTrigger id="element-font" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {FONTS.map((font) => (
-                  <SelectItem key={font.value} value={font.value}>
-                    {font.label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <SelectField
+          id="element-font"
+          label="Font"
+          value={element.font}
+          items={FONTS}
+          onChange={(font) => onChange({ font })}
+        />
+        <Row>
+          <SelectField
+            id="element-weight"
+            label="Weight"
+            value={element.weight}
+            items={WEIGHTS}
+            onChange={(weight) => onChange({ weight })}
+          />
           <NumberField
             id="element-font-size"
             label="Size"
@@ -329,17 +406,38 @@ export function Inspector({
             min={MIN_FONT_SIZE}
             onChange={(fontSize) => onChange({ fontSize })}
           />
-          <Field>
-            <FieldLabel htmlFor="element-color">Color</FieldLabel>
-            <Input
-              id="element-color"
-              type="color"
-              value={element.color}
-              onChange={(event) => onChange({ color: event.target.value })}
-              className="p-0.5"
-            />
-          </Field>
-        </div>
+        </Row>
+        <Row>
+          <NumberField
+            id="element-line-height"
+            label="Line height"
+            value={element.lineHeight}
+            min={0.5}
+            step={0.05}
+            onChange={(lineHeight) => onChange({ lineHeight })}
+          />
+          <NumberField
+            id="element-letter-spacing"
+            label="Spacing"
+            value={element.letterSpacing}
+            onChange={(letterSpacing) => onChange({ letterSpacing })}
+          />
+        </Row>
+        <Row>
+          <SelectField
+            id="element-case"
+            label="Case"
+            value={element.textCase}
+            items={CASES}
+            onChange={(textCase) => onChange({ textCase })}
+          />
+          <ColorField
+            id="element-color"
+            label="Color"
+            value={element.color}
+            onChange={(color) => onChange({ color })}
+          />
+        </Row>
         <Field>
           <FieldLabel>Alignment</FieldLabel>
           <ToggleGroup
@@ -362,11 +460,368 @@ export function Inspector({
             </ToggleGroupItem>
           </ToggleGroup>
         </Field>
-      </FieldSet>
+      </Section>
 
-      <FieldSet>
-        <FieldLegend>Position</FieldLegend>
-        <div className="grid grid-cols-3 gap-3">
+      <Section title="Outline">
+        <Row>
+          <NumberField
+            id="element-stroke-width"
+            label="Width"
+            value={element.strokeWidth}
+            min={0}
+            onChange={(strokeWidth) => onChange({ strokeWidth })}
+          />
+          <ColorField
+            id="element-stroke-color"
+            label="Color"
+            value={element.strokeColor}
+            onChange={(strokeColor) => onChange({ strokeColor })}
+          />
+        </Row>
+      </Section>
+
+      <Section title="Shadow">
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor="element-shadow">Show shadow</FieldLabel>
+          <Switch
+            id="element-shadow"
+            checked={element.shadow}
+            onCheckedChange={(shadow) => onChange({ shadow })}
+          />
+        </Field>
+        {element.shadow && (
+          <>
+            <Row>
+              <NumberField
+                id="element-shadow-x"
+                label="X"
+                value={element.shadowX}
+                onChange={(shadowX) => onChange({ shadowX })}
+              />
+              <NumberField
+                id="element-shadow-y"
+                label="Y"
+                value={element.shadowY}
+                onChange={(shadowY) => onChange({ shadowY })}
+              />
+            </Row>
+            <Row>
+              <NumberField
+                id="element-shadow-blur"
+                label="Blur"
+                value={element.shadowBlur}
+                min={0}
+                onChange={(shadowBlur) => onChange({ shadowBlur })}
+              />
+              <ColorField
+                id="element-shadow-color"
+                label="Color"
+                value={element.shadowColor}
+                onChange={(shadowColor) => onChange({ shadowColor })}
+              />
+            </Row>
+          </>
+        )}
+      </Section>
+    </>
+  );
+}
+
+function ImageControls({
+  element,
+  onChange,
+  onPick,
+}: {
+  element: ImageElement;
+  onChange: Change;
+  onPick: () => void;
+}) {
+  return (
+    <>
+      <Section title="Image">
+        <Button variant="outline" onClick={onPick}>
+          <RiImageAddLine data-icon="inline-start" />
+          {element.src ? "Replace image" : "Choose image"}
+        </Button>
+        <Row>
+          <SelectField
+            id="element-fit"
+            label="Fit"
+            value={element.fit}
+            items={FITS}
+            onChange={(fit) => onChange({ fit })}
+          />
+          <NumberField
+            id="element-radius"
+            label="Corner radius"
+            value={element.radius}
+            min={0}
+            onChange={(radius) => onChange({ radius })}
+          />
+        </Row>
+      </Section>
+
+      <Section title="Crop">
+        <SliderField
+          label="Zoom"
+          value={element.zoom}
+          min={1}
+          max={4}
+          step={0.05}
+          unit="×"
+          onChange={(zoom) => onChange({ zoom })}
+        />
+        <SliderField
+          label="Across"
+          value={element.focusX}
+          unit="%"
+          onChange={(focusX) => onChange({ focusX })}
+        />
+        <SliderField
+          label="Down"
+          value={element.focusY}
+          unit="%"
+          onChange={(focusY) => onChange({ focusY })}
+        />
+      </Section>
+
+      <Section title="Adjust">
+        <SliderField
+          label="Brightness"
+          value={element.brightness}
+          max={200}
+          unit="%"
+          onChange={(brightness) => onChange({ brightness })}
+        />
+        <SliderField
+          label="Contrast"
+          value={element.contrast}
+          max={200}
+          unit="%"
+          onChange={(contrast) => onChange({ contrast })}
+        />
+        <SliderField
+          label="Saturation"
+          value={element.saturation}
+          max={200}
+          unit="%"
+          onChange={(saturation) => onChange({ saturation })}
+        />
+        <SliderField
+          label="Black & white"
+          value={element.grayscale}
+          unit="%"
+          onChange={(grayscale) => onChange({ grayscale })}
+        />
+        <SliderField
+          label="Blur"
+          value={element.blur}
+          max={40}
+          unit="px"
+          onChange={(blur) => onChange({ blur })}
+        />
+      </Section>
+    </>
+  );
+}
+
+function EffectControls({
+  element,
+  onChange,
+}: {
+  element: EffectElement;
+  onChange: Change;
+}) {
+  return (
+    <Section title="Effect">
+      <SelectField<EffectKind>
+        id="element-kind"
+        label="Type"
+        value={element.kind}
+        items={EFFECTS}
+        // Each effect has the blend that suits it.
+        onChange={(kind) => onChange({ kind, blend: EFFECT_BLEND[kind] })}
+      />
+      <SliderField
+        label="Amount"
+        value={element.amount}
+        unit="%"
+        onChange={(amount) => onChange({ amount })}
+      />
+      {element.kind === "glow" && (
+        <ColorField
+          id="element-effect-color"
+          label="Color"
+          value={element.color}
+          onChange={(color) => onChange({ color })}
+        />
+      )}
+    </Section>
+  );
+}
+
+const BACKGROUND_KINDS: { label: string; value: BackgroundKind }[] = [
+  { label: "Solid", value: "solid" },
+  { label: "Gradient", value: "gradient" },
+  { label: "Image", value: "image" },
+];
+
+// The asset's own background: a colour, a gradient or a picture.
+function BackgroundControls({
+  background,
+  onChange,
+  onPick,
+}: {
+  background: Background;
+  onChange: (patch: Partial<Background>) => void;
+  onPick: () => void;
+}) {
+  return (
+    <Section title="Background">
+      <ToggleGroup
+        value={[background.kind]}
+        onValueChange={(value) => {
+          if (value[0]) onChange({ kind: value[0] as BackgroundKind });
+        }}
+        variant="outline"
+        aria-label="Background type"
+      >
+        {BACKGROUND_KINDS.map((kind) => (
+          <ToggleGroupItem key={kind.value} value={kind.value}>
+            {kind.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+
+      {background.kind === "solid" && (
+        <ColorField
+          id="background-color"
+          label="Color"
+          value={background.color}
+          onChange={(color) => onChange({ color })}
+        />
+      )}
+      {background.kind === "gradient" && (
+        <>
+          <Row>
+            <ColorField
+              id="background-from"
+              label="From"
+              value={background.from}
+              onChange={(from) => onChange({ from })}
+            />
+            <ColorField
+              id="background-to"
+              label="To"
+              value={background.to}
+              onChange={(to) => onChange({ to })}
+            />
+          </Row>
+          <SliderField
+            label="Angle"
+            value={background.angle}
+            max={360}
+            unit="°"
+            onChange={(angle) => onChange({ angle })}
+          />
+        </>
+      )}
+      {background.kind === "image" && (
+        <>
+          <Button variant="outline" onClick={onPick}>
+            <RiImageAddLine data-icon="inline-start" />
+            {background.src ? "Replace image" : "Choose image"}
+          </Button>
+          <SliderField
+            label="Darken"
+            value={background.dim}
+            unit="%"
+            onChange={(dim) => onChange({ dim })}
+          />
+        </>
+      )}
+    </Section>
+  );
+}
+
+// The design editor for the selection. With nothing selected it edits the
+// asset's background.
+export function Inspector({
+  selection,
+  background,
+  onChange,
+  onArrange,
+  onBackgroundChange,
+  onPickImage,
+}: {
+  selection: KitElement[];
+  background: Background;
+  onChange: Change;
+  onArrange: (arrange: Arrange) => void;
+  onBackgroundChange: (patch: Partial<Background>) => void;
+  // Choose a picture for an element, or for the background.
+  onPickImage: (target: string) => void;
+}) {
+  const [element] = selection;
+
+  if (!element) {
+    return (
+      <FieldGroup className="p-4">
+        <BackgroundControls
+          background={background}
+          onChange={onBackgroundChange}
+          onPick={() => onPickImage("background")}
+        />
+      </FieldGroup>
+    );
+  }
+
+  if (selection.length > 1) {
+    return (
+      <FieldGroup className="p-4">
+        <Section title={`${selection.length} elements`}>
+          <ArrangeTools count={selection.length} onArrange={onArrange} />
+        </Section>
+      </FieldGroup>
+    );
+  }
+
+  return (
+    <FieldGroup className="p-4">
+      <ArrangeTools count={1} onArrange={onArrange} />
+
+      {element.type === "text" && (
+        <TextControls element={element} onChange={onChange} />
+      )}
+      {element.type === "image" && (
+        <ImageControls
+          element={element}
+          onChange={onChange}
+          onPick={() => onPickImage(element.id)}
+        />
+      )}
+      {element.type === "effect" && (
+        <EffectControls element={element} onChange={onChange} />
+      )}
+
+      <Section title="Layer">
+        <SliderField
+          label="Opacity"
+          value={element.opacity}
+          unit="%"
+          onChange={(opacity) => onChange({ opacity })}
+        />
+        <SelectField
+          id="element-blend"
+          label="Blend"
+          value={element.blend}
+          items={BLENDS}
+          onChange={(blend) => onChange({ blend })}
+        />
+      </Section>
+
+      <Section title="Position">
+        <Row>
           <NumberField
             id="element-x"
             label="X"
@@ -379,15 +834,26 @@ export function Inspector({
             value={element.y}
             onChange={(y) => onChange({ y })}
           />
+        </Row>
+        <Row>
           <NumberField
             id="element-width"
             label="Width"
             value={element.width}
-            min={MIN_WIDTH}
+            min={MIN_SIZE}
             onChange={(width) => onChange({ width })}
           />
-        </div>
-      </FieldSet>
+          {element.type !== "text" && (
+            <NumberField
+              id="element-height"
+              label="Height"
+              value={element.height}
+              min={MIN_SIZE}
+              onChange={(height) => onChange({ height })}
+            />
+          )}
+        </Row>
+      </Section>
     </FieldGroup>
   );
 }

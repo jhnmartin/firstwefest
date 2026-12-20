@@ -34,9 +34,16 @@ import {
 import { cn } from "@/lib/utils";
 import { ElementMenuItems, type ElementActions } from "./ElementMenu";
 import type { Details } from "./details";
-import { layerName, registryEntry, type KitElement } from "./model";
+import {
+  layerName,
+  registryEntry,
+  type ElementPatch,
+  type KitElement,
+} from "./model";
 
 export const LAYERS_DROP_ID = "layers";
+
+const BackgroundIcon = registryEntry("background").icon;
 
 // One line in the layers list. Drag it to reorder, double-click to rename.
 function LayerItem({
@@ -56,10 +63,16 @@ function LayerItem({
   onSelect: (event: React.MouseEvent) => void;
   onRename: () => void;
   onRenameDone: (name: string | null) => void;
-  onPatch: (patch: Partial<KitElement>) => void;
+  onPatch: (patch: ElementPatch) => void;
 }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: element.id });
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: element.id });
   const Icon = registryEntry(element.type).icon;
   const name = layerName(element, details);
 
@@ -107,7 +120,8 @@ function LayerItem({
             aria-label={element.locked ? "Unlock" : "Lock"}
             className={cn(
               "right-7",
-              !element.locked && "opacity-0 group-hover/layer:opacity-100 focus-visible:opacity-100",
+              !element.locked &&
+                "opacity-0 group-hover/layer:opacity-100 focus-visible:opacity-100",
             )}
             onClick={() => onPatch({ locked: !element.locked })}
           >
@@ -116,7 +130,8 @@ function LayerItem({
           <SidebarMenuAction
             aria-label={element.hidden ? "Show" : "Hide"}
             className={cn(
-              !element.hidden && "opacity-0 group-hover/layer:opacity-100 focus-visible:opacity-100",
+              !element.hidden &&
+                "opacity-0 group-hover/layer:opacity-100 focus-visible:opacity-100",
             )}
             onClick={() => onPatch({ hidden: !element.hidden })}
           >
@@ -144,7 +159,7 @@ export function Layers({
   selectedIds: string[];
   actions: ElementActions;
   onSelect: (ids: string[]) => void;
-  onPatch: (id: string, patch: Partial<KitElement>) => void;
+  onPatch: (id: string, patch: ElementPatch) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: LAYERS_DROP_ID });
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -180,7 +195,7 @@ export function Layers({
           />
         }
       >
-        {elements.length === 0 ? (
+        {elements.length === 0 && (
           <Empty className="mx-2 mb-2 border">
             <EmptyHeader>
               <EmptyTitle>No elements yet</EmptyTitle>
@@ -189,36 +204,46 @@ export function Layers({
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
-        ) : (
+        )}
+        <SidebarMenu>
           <SortableContext
             items={topFirst.map((element) => element.id)}
             strategy={verticalListSortingStrategy}
           >
-            <SidebarMenu>
-              {topFirst.map((element) => (
-                <LayerItem
-                  key={element.id}
-                  element={element}
-                  details={details}
-                  isSelected={selectedIds.includes(element.id)}
-                  isRenaming={element.id === renamingId}
-                  onSelect={(event) => select(element.id, event)}
-                  onRename={() => setRenamingId(element.id)}
-                  onRenameDone={(name) => {
-                    setRenamingId(null);
-                    if (name === null) return;
-                    // Typing the text back in hands the name back to it.
-                    const auto = layerName({ ...element, name: "" }, details);
-                    onPatch(element.id, {
-                      name: name.trim() === auto ? "" : name.trim(),
-                    });
-                  }}
-                  onPatch={(patch) => onPatch(element.id, patch)}
-                />
-              ))}
-            </SidebarMenu>
+            {topFirst.map((element) => (
+              <LayerItem
+                key={element.id}
+                element={element}
+                details={details}
+                isSelected={selectedIds.includes(element.id)}
+                isRenaming={element.id === renamingId}
+                onSelect={(event) => select(element.id, event)}
+                onRename={() => setRenamingId(element.id)}
+                onRenameDone={(name) => {
+                  setRenamingId(null);
+                  if (name === null) return;
+                  // Typing the text back in hands the name back to it.
+                  const auto = layerName({ ...element, name: "" }, details);
+                  onPatch(element.id, {
+                    name: name.trim() === auto ? "" : name.trim(),
+                  });
+                }}
+                onPatch={(patch) => onPatch(element.id, patch)}
+              />
+            ))}
           </SortableContext>
-        )}
+          {/* Every asset has a background, behind everything else. It is
+              what the editor shows when nothing is selected. */}
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={selectedIds.length === 0}
+              onClick={() => onSelect([])}
+            >
+              <BackgroundIcon />
+              <span>Background</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-52">
         <ElementMenuItems

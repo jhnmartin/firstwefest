@@ -17,32 +17,84 @@ export const FLYER = { width: 1080, height: 1350 };
 export const FONTS = [
   { label: "Anton", value: "anton", family: "var(--font-anton)" },
   { label: "Figtree", value: "figtree", family: "var(--font-sans)" },
-  { label: "Geist Mono", value: "geist-mono", family: "var(--font-geist-mono)" },
+  {
+    label: "Geist Mono",
+    value: "geist-mono",
+    family: "var(--font-geist-mono)",
+  },
 ];
+
+export const WEIGHTS = [
+  { label: "Light", value: "300" },
+  { label: "Regular", value: "400" },
+  { label: "Medium", value: "500" },
+  { label: "Semibold", value: "600" },
+  { label: "Bold", value: "700" },
+  { label: "Extrabold", value: "800" },
+  { label: "Black", value: "900" },
+];
+
+export const CASES = [
+  { label: "As typed", value: "none" },
+  { label: "UPPERCASE", value: "uppercase" },
+  { label: "lowercase", value: "lowercase" },
+  { label: "Title Case", value: "capitalize" },
+] as const;
+
+export const BLENDS = [
+  "normal",
+  "multiply",
+  "screen",
+  "overlay",
+  "soft-light",
+  "hard-light",
+  "darken",
+  "lighten",
+  "color-dodge",
+  "color-burn",
+  "difference",
+].map((value) => ({
+  value,
+  label: value[0].toUpperCase() + value.slice(1).replace("-", " "),
+}));
+
+export const FITS = [
+  { label: "Fill", value: "cover" },
+  { label: "Fit", value: "contain" },
+  { label: "Stretch", value: "fill" },
+] as const;
+
+export const EFFECTS = [
+  { label: "Grain", value: "grain" },
+  { label: "Blur", value: "blur" },
+  { label: "Glow", value: "glow" },
+] as const;
 
 export type Align = "left" | "center" | "right";
+export type TextCase = (typeof CASES)[number]["value"];
+export type Fit = (typeof FITS)[number]["value"];
+export type EffectKind = (typeof EFFECTS)[number]["value"];
 
-export type ElementType = "text" | "background" | "image" | "effect";
+export type ElementType = "text" | "image" | "effect";
+export type ToolType = ElementType | "background";
 
-// The design elements a flyer can be built from. Only the enabled ones can
-// be placed so far.
+// The toolbar. Background is not an element: every asset has exactly one,
+// so its tool opens it for editing instead of adding a layer.
 export const REGISTRY: {
-  type: ElementType;
+  type: ToolType;
   label: string;
   icon: RemixiconComponentType;
-  enabled: boolean;
 }[] = [
-  { type: "text", label: "Text", icon: RiText, enabled: true },
-  { type: "background", label: "Background", icon: RiPaintFill, enabled: false },
-  { type: "image", label: "Image", icon: RiImageLine, enabled: false },
-  { type: "effect", label: "Effect", icon: RiSparklingLine, enabled: false },
+  { type: "text", label: "Text", icon: RiText },
+  { type: "background", label: "Background", icon: RiPaintFill },
+  { type: "image", label: "Image", icon: RiImageLine },
+  { type: "effect", label: "Effect", icon: RiSparklingLine },
 ];
 
-// An element placed on an asset. Height is not stored: text sets its own.
-export type KitElement = {
+// What every element placed on an asset has.
+type Base = {
   id: string;
-  type: "text";
-  // A name given in the layers list. Without one the layer shows its text.
+  // A name given in the layers list. Without one the layer names itself.
   name: string;
   // Locked elements can't be picked or moved on the flyer.
   locked: boolean;
@@ -50,44 +102,203 @@ export type KitElement = {
   x: number;
   y: number;
   width: number;
-  text: string;
-  font: string;
-  fontSize: number;
-  lineHeight: number;
-  color: string;
-  align: Align;
+  // 0 to 100.
+  opacity: number;
+  blend: string;
 };
 
-export const MIN_WIDTH = 40;
+// Text has no stored height: it is as tall as its lines.
+export type TextElement = Base & {
+  type: "text";
+  text: string;
+  font: string;
+  weight: string;
+  fontSize: number;
+  lineHeight: number;
+  // Hundredths of an em.
+  letterSpacing: number;
+  textCase: TextCase;
+  color: string;
+  align: Align;
+  strokeWidth: number;
+  strokeColor: string;
+  shadow: boolean;
+  shadowX: number;
+  shadowY: number;
+  shadowBlur: number;
+  shadowColor: string;
+};
+
+export type ImageElement = Base & {
+  type: "image";
+  height: number;
+  // Empty until a picture is chosen.
+  src: string;
+  fit: Fit;
+  // Cropping: how far in the picture is zoomed (1 is none) and which part
+  // stays in view, as percentages across and down.
+  zoom: number;
+  focusX: number;
+  focusY: number;
+  radius: number;
+  // Filters. 100 leaves brightness, contrast and saturation untouched.
+  brightness: number;
+  contrast: number;
+  saturation: number;
+  grayscale: number;
+  blur: number;
+};
+
+// A treatment laid over whatever is beneath it.
+export type EffectElement = Base & {
+  type: "effect";
+  height: number;
+  kind: EffectKind;
+  // 0 to 100.
+  amount: number;
+  color: string;
+};
+
+export type KitElement = TextElement | ImageElement | EffectElement;
+
+// A change to an element, of any type.
+export type ElementPatch = Partial<
+  Omit<TextElement, "type"> &
+    Omit<ImageElement, "type"> &
+    Omit<EffectElement, "type">
+>;
+
+export function patched(element: KitElement, patch: ElementPatch) {
+  return { ...element, ...patch } as KitElement;
+}
+
+export type BackgroundKind = "solid" | "gradient" | "image";
+
+export type Background = {
+  kind: BackgroundKind;
+  color: string;
+  // Gradient.
+  from: string;
+  to: string;
+  angle: number;
+  // Image, with a black wash over it (0 to 100) to keep text readable.
+  src: string;
+  dim: number;
+};
+
+export const DEFAULT_BACKGROUND: Background = {
+  kind: "solid",
+  color: "#0a0a0a",
+  from: "#1e1b4b",
+  to: "#0a0a0a",
+  angle: 180,
+  src: "",
+  dim: 30,
+};
+
+export function backgroundStyle(background: Background): React.CSSProperties {
+  if (background.kind === "gradient") {
+    return {
+      backgroundImage: `linear-gradient(${background.angle}deg, ${background.from}, ${background.to})`,
+    };
+  }
+  if (background.kind === "image" && background.src) {
+    const wash = `rgb(0 0 0 / ${background.dim}%)`;
+    return {
+      backgroundColor: background.color,
+      backgroundImage: `linear-gradient(${wash}, ${wash}), url("${background.src}")`,
+      backgroundSize: "cover",
+      backgroundPosition: "center",
+    };
+  }
+  return { backgroundColor: background.color };
+}
+
+export const MIN_SIZE = 40;
 export const MIN_FONT_SIZE = 8;
 
-// A new text element is plain body text; headings are made in the editor.
-const DEFAULTS = {
-  text: "Text",
-  font: "figtree",
-  fontSize: 72,
-  lineHeight: 1.2,
-  width: 600,
+// The blend each effect starts on, and switches to when its kind changes.
+export const EFFECT_BLEND: Record<EffectKind, string> = {
+  grain: "overlay",
+  blur: "normal",
+  glow: "screen",
 };
 
 // A new element centred on a point in the frame; the middle of the frame
-// when no point is given.
+// when no point is given. Effects start covering the whole frame.
 export function createElement(
+  type: ElementType,
   center = { x: FLYER.width / 2, y: FLYER.height / 2 },
 ): KitElement {
-  const defaults = DEFAULTS;
-  const height = defaults.fontSize * defaults.lineHeight;
-  return {
+  const base = {
     id: crypto.randomUUID(),
-    type: "text",
     name: "",
     locked: false,
     hidden: false,
-    ...defaults,
-    x: Math.round(center.x - defaults.width / 2),
+    opacity: 100,
+    blend: "normal",
+  };
+  const centred = (width: number, height: number) => ({
+    width,
+    x: Math.round(center.x - width / 2),
     y: Math.round(center.y - height / 2),
+  });
+
+  if (type === "image") {
+    return {
+      ...base,
+      ...centred(600, 400),
+      type,
+      height: 400,
+      src: "",
+      fit: "cover",
+      zoom: 1,
+      focusX: 50,
+      focusY: 50,
+      radius: 0,
+      brightness: 100,
+      contrast: 100,
+      saturation: 100,
+      grayscale: 0,
+      blur: 0,
+    };
+  }
+  if (type === "effect") {
+    return {
+      ...base,
+      type,
+      x: 0,
+      y: 0,
+      ...FLYER,
+      kind: "grain",
+      amount: 50,
+      color: "#a855f7",
+      blend: EFFECT_BLEND.grain,
+    };
+  }
+  // Plain body text; headings are made in the editor.
+  const fontSize = 72;
+  const lineHeight = 1.2;
+  return {
+    ...base,
+    ...centred(600, fontSize * lineHeight),
+    type,
+    text: "Text",
+    font: "figtree",
+    weight: "400",
+    fontSize,
+    lineHeight,
+    letterSpacing: 0,
+    textCase: "none",
     color: "#ffffff",
     align: "center",
+    strokeWidth: 0,
+    strokeColor: "#000000",
+    shadow: false,
+    shadowX: 0,
+    shadowY: 8,
+    shadowBlur: 24,
+    shadowColor: "#000000",
   };
 }
 
@@ -95,32 +306,41 @@ export function fontFamily(font: string) {
   return FONTS.find((item) => item.value === font)?.family;
 }
 
-export function registryEntry(type: ElementType) {
+export function registryEntry(type: ToolType) {
   return REGISTRY.find((item) => item.type === type)!;
 }
 
-// What a layer is called in the layers list: its text as shown, like Figma.
+// What a layer is called in the layers list: its own name if it has one,
+// else its text as shown, like Figma, or what kind of thing it is.
 export function layerName(element: KitElement, details: Details) {
   if (element.name.trim()) return element.name.trim();
-  const shown = resolveText(element.text, details)
-    .map((part) => part.text)
-    .join("")
-    .trim();
-  return shown || registryEntry(element.type).label;
+  if (element.type === "effect") {
+    return EFFECTS.find((effect) => effect.value === element.kind)!.label;
+  }
+  if (element.type === "text") {
+    const shown = resolveText(element.text, details)
+      .map((part) => part.text)
+      .join("")
+      .trim();
+    if (shown) return shown;
+  }
+  return registryEntry(element.type).label;
 }
 
-// An element's place and size in frame pixels. Height comes from the page,
-// since text sets its own.
+// An element's place and size in frame pixels. Text's height comes from the
+// page, since it sets its own.
 export type Box = { x: number; y: number; width: number; height: number };
 
 export function measureBox(element: KitElement): Box {
+  const { x, y, width } = element;
+  if (element.type !== "text") return { x, y, width, height: element.height };
   const node = document.querySelector<HTMLElement>(
     `[data-element-id="${element.id}"]`,
   );
   return {
-    x: element.x,
-    y: element.y,
-    width: element.width,
+    x,
+    y,
+    width,
     height: node?.offsetHeight ?? element.fontSize * element.lineHeight,
   };
 }
