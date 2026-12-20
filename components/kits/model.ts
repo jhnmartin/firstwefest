@@ -1,5 +1,4 @@
 import {
-  RiHeading,
   RiImageLine,
   RiPaintFill,
   RiSparklingLine,
@@ -22,7 +21,7 @@ export const FONTS = [
 
 export type Align = "left" | "center" | "right";
 
-export type ElementType = "heading" | "text" | "background" | "image" | "effect";
+export type ElementType = "text" | "background" | "image" | "effect";
 
 // The design elements a flyer can be built from. Only the enabled ones can
 // be placed so far.
@@ -32,7 +31,6 @@ export const REGISTRY: {
   icon: RemixiconComponentType;
   enabled: boolean;
 }[] = [
-  { type: "heading", label: "Heading", icon: RiHeading, enabled: true },
   { type: "text", label: "Text", icon: RiText, enabled: true },
   { type: "background", label: "Background", icon: RiPaintFill, enabled: false },
   { type: "image", label: "Image", icon: RiImageLine, enabled: false },
@@ -42,7 +40,7 @@ export const REGISTRY: {
 // An element placed on an asset. Height is not stored: text sets its own.
 export type KitElement = {
   id: string;
-  type: "heading" | "text";
+  type: "text";
   x: number;
   y: number;
   width: number;
@@ -57,34 +55,25 @@ export type KitElement = {
 export const MIN_WIDTH = 40;
 export const MIN_FONT_SIZE = 8;
 
+// A new text element is plain body text; headings are made in the editor.
 const DEFAULTS = {
-  heading: {
-    text: "HEADING",
-    font: "anton",
-    fontSize: 160,
-    lineHeight: 1,
-    width: 840,
-  },
-  text: {
-    text: "Text",
-    font: "figtree",
-    fontSize: 48,
-    lineHeight: 1.3,
-    width: 600,
-  },
+  text: "Text",
+  font: "figtree",
+  fontSize: 72,
+  lineHeight: 1.2,
+  width: 600,
 };
 
 // A new element centred on a point in the frame; the middle of the frame
 // when no point is given.
 export function createElement(
-  type: KitElement["type"],
   center = { x: FLYER.width / 2, y: FLYER.height / 2 },
 ): KitElement {
-  const defaults = DEFAULTS[type];
+  const defaults = DEFAULTS;
   const height = defaults.fontSize * defaults.lineHeight;
   return {
     id: crypto.randomUUID(),
-    type,
+    type: "text",
     ...defaults,
     x: Math.round(center.x - defaults.width / 2),
     y: Math.round(center.y - height / 2),

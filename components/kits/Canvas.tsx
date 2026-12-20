@@ -151,7 +151,7 @@ export function Canvas({
 
   return (
     <div
-      className="@container-[size] min-h-0 flex-1 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6 md:p-10"
+      className="@container-[size] min-h-0 flex-1 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6 pb-20 md:p-10 md:pb-20"
       onPointerDown={() => onSelect(null)}
     >
       <div className="flex h-full flex-col items-center justify-center gap-3">

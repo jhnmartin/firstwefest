@@ -30,7 +30,6 @@ import {
 } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
@@ -49,7 +48,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
   Sidebar,
   SidebarContent,
@@ -65,6 +63,11 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { CANVAS_DROP_ID, Canvas } from "./Canvas";
 import { Inspector } from "./Inspector";
@@ -84,7 +87,7 @@ const LAYERS_DROP_ID = "layers";
 // top of another, so a duplicate is visible.
 const DUPLICATE_OFFSET = 24;
 
-// Registry cards land on whatever is under the pointer. Layers being
+// Tools dragged off the toolbar land on whatever is under the pointer. Layers being
 // reordered only look at the other layers.
 const detectCollision: CollisionDetection = (args) => {
   if (!args.active.data.current?.sortable) return pointerWithin(args);
@@ -190,21 +193,20 @@ function DateTimeField({ id, label }: { id: string; label: string }) {
   );
 }
 
-function RegistryCard({ type }: { type: ElementType }) {
+// What follows the pointer while a tool is dragged off the toolbar.
+function ToolPreview({ type }: { type: ElementType }) {
   const { label, icon: Icon } = registryEntry(type);
   return (
-    <Card className="size-20 justify-center py-0">
-      <CardContent className="flex flex-col items-center gap-1.5 px-1">
-        <Icon className="size-5 text-muted-foreground" />
-        <CardTitle className="text-xs">{label}</CardTitle>
-      </CardContent>
-    </Card>
+    <div className="flex w-fit items-center gap-2 rounded-md border bg-popover px-3 py-2 text-xs font-medium text-popover-foreground shadow-md">
+      <Icon className="size-4" />
+      {label}
+    </div>
   );
 }
 
-// A registry card that can be dragged onto the canvas or the layers list,
-// or clicked to add the element to the middle of the frame.
-function RegistryItem({
+// One tool on the toolbar. Drag it onto the flyer or the layers list, or
+// click it to add the element to the middle of the frame.
+function ToolButton({
   type,
   enabled,
   onAdd,
@@ -213,27 +215,37 @@ function RegistryItem({
   enabled: boolean;
   onAdd: () => void;
 }) {
+  const { label, icon: Icon } = registryEntry(type);
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `registry-${type}`,
+    id: `tool-${type}`,
     data: { type },
     disabled: !enabled,
   });
 
   return (
-    <button
-      ref={setNodeRef}
-      type="button"
-      disabled={!enabled}
-      onClick={onAdd}
-      className={cn(
-        "block cursor-grab touch-none rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40",
-        isDragging && "opacity-40",
-      )}
-      {...listeners}
-      {...attributes}
-    >
-      <RegistryCard type={type} />
-    </button>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            ref={setNodeRef}
+            variant="ghost"
+            size="icon-lg"
+            disabled={!enabled}
+            aria-label={label}
+            onClick={onAdd}
+            className={cn(
+              "size-10 cursor-grab touch-none",
+              isDragging && "opacity-40",
+            )}
+            {...listeners}
+            {...attributes}
+          />
+        }
+      >
+        <Icon className="size-5" />
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -291,7 +303,7 @@ function LayerItem({
 }
 
 // The elements on the focused asset, top-most first: the top of the list is
-// the front of the flyer. Also a drop zone for registry cards, filling the
+// the front of the flyer. Also a drop zone for tools, filling the
 // rest of the sidebar.
 function Layers({
   elements,
@@ -320,7 +332,7 @@ function Layers({
           <EmptyHeader>
             <EmptyTitle>No elements yet</EmptyTitle>
             <EmptyDescription>
-              Drag an element here or onto the flyer.
+              Drag an element from the toolbar here or onto the flyer.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -355,15 +367,15 @@ export function KitBuilder() {
   const [panel, setPanel] = useState<"kit" | "asset">("kit");
   const [dragging, setDragging] = useState<ElementType | null>(null);
 
-  // A small drag distance, so a click on a registry card still counts.
+  // A small drag distance, so a click on a tool still counts.
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
   );
 
   const selected = elements.find((element) => element.id === selectedId);
 
-  function add(type: KitElement["type"], center?: { x: number; y: number }) {
-    const element = createElement(type, center);
+  function add(center?: { x: number; y: number }) {
+    const element = createElement(center);
     // Step clear of anything sitting at exactly the same spot.
     while (
       elements.some((other) => other.x === element.x && other.y === element.y)
@@ -404,19 +416,18 @@ export function KitBuilder() {
       return;
     }
 
-    const type = active.data.current?.type as KitElement["type"] | undefined;
-    if (!type || !over) return;
+    if (!active.data.current?.type || !over) return;
 
     const dropped = active.rect.current.translated;
     if (over.id === CANVAS_DROP_ID && dropped) {
       // Place the element where the card was let go, in frame pixels.
       const scale = over.rect.width / FLYER.width;
-      add(type, {
+      add({
         x: (dropped.left + dropped.width / 2 - over.rect.left) / scale,
         y: (dropped.top + dropped.height / 2 - over.rect.top) / scale,
       });
     } else {
-      add(type);
+      add();
     }
   }
 
@@ -506,8 +517,7 @@ export function KitBuilder() {
                 </ToolGroup>
               </div>
 
-              {/* The focused asset's editor: the elements that can be added
-                  and the layers already on it. */}
+              {/* The focused asset's editor: the layers on it. */}
               <div
                 className="no-scrollbar flex w-1/2 flex-col overflow-y-auto"
                 inert={panel !== "asset"}
@@ -522,28 +532,6 @@ export function KitBuilder() {
                     </SidebarMenuItem>
                   </SidebarMenu>
                 </SidebarGroup>
-
-                <ToolGroup title="Elements">
-                  {/* The component registry: one square card per design
-                      element, scrolling sideways. */}
-                  <ScrollArea
-                    aria-label="Component registry"
-                    className="w-full"
-                  >
-                    <ul className="flex w-max gap-2 px-2 pt-1 pb-3">
-                      {REGISTRY.map(({ type, enabled }) => (
-                        <li key={type}>
-                          <RegistryItem
-                            type={type}
-                            enabled={enabled}
-                            onAdd={() => add(type as KitElement["type"])}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                    <ScrollBar orientation="horizontal" />
-                  </ScrollArea>
-                </ToolGroup>
 
                 <ToolGroup title="Layers" grow>
                   <Layers
@@ -569,6 +557,22 @@ export function KitBuilder() {
             onSelect={setSelectedId}
             onChange={change}
           />
+          {/* The toolbar: every element that can be added, always in reach
+              at the foot of the canvas. */}
+          <div
+            role="toolbar"
+            aria-label="Elements"
+            className="absolute bottom-4 left-1/2 z-10 flex -translate-x-1/2 gap-1 rounded-xl border bg-popover p-1.5 shadow-lg"
+          >
+            {REGISTRY.map(({ type, enabled }) => (
+              <ToolButton
+                key={type}
+                type={type}
+                enabled={enabled}
+                onAdd={() => add()}
+              />
+            ))}
+          </div>
         </SidebarInset>
 
         {/* The design editor for the selected element. */}
@@ -596,7 +600,7 @@ export function KitBuilder() {
       </SidebarProvider>
 
       <DragOverlay dropAnimation={null}>
-        {dragging && <RegistryCard type={dragging} />}
+        {dragging && <ToolPreview type={dragging} />}
       </DragOverlay>
     </DndContext>
   );
