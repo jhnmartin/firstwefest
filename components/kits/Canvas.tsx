@@ -1,14 +1,21 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDroppable } from "@dnd-kit/core";
+import { RiAddLine, RiSubtractLine } from "@remixicon/react";
+import { Button } from "@/components/ui/button";
+import { ButtonGroup } from "@/components/ui/button-group";
+import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
 import { resolveText, type Details } from "./details";
+import { GESTURE } from "./history";
 import {
   FLYER,
   MIN_FONT_SIZE,
   MIN_WIDTH,
   fontFamily,
+  measureBox,
+  unionBox,
   type KitElement,
 } from "./model";
 
@@ -25,6 +32,18 @@ const HANDLES: { id: Handle; className: string }[] = [
   { id: "e", className: "top-1/2 left-full cursor-ew-resize" },
 ];
 
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 8;
+// How close, in screen pixels, an edge has to come to a guide to snap to it.
+const SNAP_DISTANCE = 6;
+
+// The view of the frame: 1 is fitted to the space, x and y are the pan.
+type View = { zoom: number; x: number; y: number };
+const FIT: View = { zoom: 1, x: 0, y: 0 };
+
+type Guides = { x: number[]; y: number[] };
+type Rect = { left: number; top: number; width: number; height: number };
+
 function boxStyle(element: KitElement): React.CSSProperties {
   return {
     left: element.x,
@@ -40,6 +59,32 @@ function boxStyle(element: KitElement): React.CSSProperties {
 
 const BOX_CLASS =
   "absolute min-h-[1lh] touch-none whitespace-pre-wrap wrap-break-word select-none";
+
+// Find the smallest shift that lines one of the points up with one of the
+// targets, and the targets that then have a point on them.
+function snap(points: number[], targets: number[], distance: number) {
+  let shift: number | null = null;
+  for (const point of points) {
+    for (const target of targets) {
+      const gap = target - point;
+      if (Math.abs(gap) <= distance && Math.abs(gap) < Math.abs(shift ?? Infinity)) {
+        shift = gap;
+      }
+    }
+  }
+  if (shift === null) return { shift: 0, lines: [] };
+  const moved = points.map((point) => point + (shift as number));
+  return {
+    shift,
+    lines: [
+      ...new Set(
+        targets.filter((target) =>
+          moved.some((point) => Math.abs(point - target) < 0.5),
+        ),
+      ),
+    ],
+  };
+}
 
 // An element's text as the flyer shows it, with detail fields filled in. A
 // field with nothing in it shows its name, dimmed.
@@ -81,6 +126,7 @@ function EditableText({
   return (
     <div
       ref={ref}
+      data-element-id={element.id}
       contentEditable="plaintext-only"
       suppressContentEditableWarning
       className={cn(BOX_CLASS, "cursor-text outline-none select-text")}
@@ -95,36 +141,52 @@ function EditableText({
   );
 }
 
-// The focused asset: one frame, shown as large as the space allows. Elements
-// are laid out in frame pixels on a stage that is scaled down to fit.
+// The focused asset: one frame, shown as large as the space allows, that can
+// be zoomed and panned. Elements are laid out in frame pixels on a stage
+// that is scaled to fit.
 export function Canvas({
   elements,
   details,
-  selectedId,
+  selectedIds,
   background,
+  menu,
   onSelect,
   onChange,
 }: {
   elements: KitElement[];
   details: Details;
-  selectedId: string | null;
+  selectedIds: string[];
   background: string;
-  onSelect: (id: string | null) => void;
-  onChange: (id: string, patch: Partial<KitElement>) => void;
+  // The right-click menu's content.
+  menu: React.ReactNode;
+  onSelect: (ids: string[]) => void;
+  // Change several elements at once. Changes sharing a key are one undo step.
+  onChange: (patches: Record<string, Partial<KitElement>>, key: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: CANVAS_DROP_ID });
-  const [scale, setScale] = useState(0);
+  const frame = useRef<HTMLDivElement | null>(null);
+  const gesture = useRef(0);
+  const [fit, setFit] = useState(0);
+  const [view, setView] = useState<View>(FIT);
+  const [guides, setGuides] = useState<Guides | null>(null);
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [spaceHeld, setSpaceHeld] = useState(false);
   // The element being typed into on the flyer, if any. Double-click starts
   // it; it ends when focus leaves.
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  // Track the frame's shown width, to know how far the stage is scaled.
+  // Frame pixels to screen pixels.
+  const scale = fit * view.zoom;
+
+  // Track the frame's laid-out width, to know how far the stage is scaled
+  // before any zoom.
   const frameRef = useCallback(
     (node: HTMLDivElement | null) => {
+      frame.current = node;
       setNodeRef(node);
       if (!node) return;
       const observer = new ResizeObserver(([entry]) => {
-        setScale(entry.contentRect.width / FLYER.width);
+        setFit(entry.contentRect.width / FLYER.width);
       });
       observer.observe(node);
       return () => {
@@ -135,10 +197,82 @@ export function Canvas({
     [setNodeRef],
   );
 
-  // Follow the pointer until it lifts, reporting movement in frame pixels.
+  // Zoom by a factor, keeping the point under the pointer where it is.
+  const zoomAt = useCallback((factor: number, point?: { x: number; y: number }) => {
+    const rect = frame.current?.getBoundingClientRect();
+    if (!rect) return;
+    setView((current) => {
+      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current.zoom * factor));
+      const ratio = zoom / current.zoom;
+      // Where the frame's centre sits with no pan.
+      const centerX = rect.left + rect.width / 2 - current.x;
+      const centerY = rect.top + rect.height / 2 - current.y;
+      const x = point?.x ?? centerX + current.x;
+      const y = point?.y ?? centerY + current.y;
+      return {
+        zoom,
+        x: x - centerX - ratio * (x - centerX - current.x),
+        y: y - centerY - ratio * (y - centerY - current.y),
+      };
+    });
+  }, []);
+
+  // Wheel pans; with Ctrl or Cmd, or a trackpad pinch, it zooms. The
+  // listener is added by hand because it has to be able to stop the page
+  // from zooming.
+  const rootRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node) return;
+      const onWheel = (event: WheelEvent) => {
+        event.preventDefault();
+        if (event.ctrlKey || event.metaKey) {
+          // A mouse wheel notch is far bigger than a pinch step; cap it.
+          const delta = Math.max(-30, Math.min(30, event.deltaY));
+          zoomAt(Math.exp(-delta * 0.01), {
+            x: event.clientX,
+            y: event.clientY,
+          });
+        } else {
+          setView((current) => ({
+            ...current,
+            x: current.x - event.deltaX,
+            y: current.y - event.deltaY,
+          }));
+        }
+      };
+      node.addEventListener("wheel", onWheel, { passive: false });
+      return () => node.removeEventListener("wheel", onWheel);
+    },
+    [zoomAt],
+  );
+
+  // Holding Space turns dragging into panning.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.code !== "Space") return;
+      const target = event.target as HTMLElement;
+      if (target.closest("input, textarea, select, button, [contenteditable]")) {
+        return;
+      }
+      event.preventDefault();
+      setSpaceHeld(event.type === "keydown");
+    }
+    const release = () => setSpaceHeld(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("blur", release);
+    };
+  }, []);
+
+  // Follow the pointer until it lifts, reporting movement in screen pixels.
   function track(
     event: React.PointerEvent,
-    onMove: (dx: number, dy: number) => void,
+    onMove: (dx: number, dy: number, event: PointerEvent) => void,
+    onEnd?: () => void,
   ) {
     event.preventDefault();
     event.stopPropagation();
@@ -148,41 +282,129 @@ export function Canvas({
     const startX = event.clientX;
     const startY = event.clientY;
     const move = (next: PointerEvent) =>
-      onMove((next.clientX - startX) / scale, (next.clientY - startY) / scale);
+      onMove(next.clientX - startX, next.clientY - startY, next);
     const stop = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", stop);
       window.removeEventListener("pointercancel", stop);
+      onEnd?.();
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", stop);
     window.addEventListener("pointercancel", stop);
   }
 
-  function startMove(event: React.PointerEvent, element: KitElement) {
-    onSelect(element.id);
+  function startPan(event: React.PointerEvent) {
+    const start = view;
     track(event, (dx, dy) =>
-      onChange(element.id, {
-        x: Math.round(element.x + dx),
-        y: Math.round(element.y + dy),
-      }),
+      setView({ ...start, x: start.x + dx, y: start.y + dy }),
+    );
+  }
+
+  function startMove(event: React.PointerEvent, element: KitElement) {
+    if (spaceHeld || event.button === 1) return startPan(event);
+
+    const wasSelected = selectedIds.includes(element.id);
+    // Right-click picks the element for the menu, and leaves it where it is.
+    if (event.button !== 0) {
+      event.stopPropagation();
+      if (!wasSelected) onSelect([element.id]);
+      return;
+    }
+    // Shift-click adds to or takes from the selection.
+    if (event.shiftKey) {
+      event.stopPropagation();
+      onSelect(
+        wasSelected
+          ? selectedIds.filter((id) => id !== element.id)
+          : [...selectedIds, element.id],
+      );
+      return;
+    }
+    if (!wasSelected) onSelect([element.id]);
+
+    // Everything selected moves together, snapping as one box to the frame
+    // and to the elements staying put.
+    const moving = wasSelected
+      ? elements.filter((item) => selectedIds.includes(item.id) && !item.locked)
+      : [element];
+    const bounds = unionBox(moving.map(measureBox));
+    const others = elements
+      .filter((item) => !item.hidden && !moving.includes(item))
+      .map(measureBox);
+    const targetsX = [
+      0,
+      FLYER.width / 2,
+      FLYER.width,
+      ...others.flatMap((box) => [box.x, box.x + box.width / 2, box.x + box.width]),
+    ];
+    const targetsY = [
+      0,
+      FLYER.height / 2,
+      FLYER.height,
+      ...others.flatMap((box) => [box.y, box.y + box.height / 2, box.y + box.height]),
+    ];
+    const key = `${GESTURE}${++gesture.current}`;
+
+    track(
+      event,
+      (screenX, screenY, next) => {
+        let dx = screenX / scale;
+        let dy = screenY / scale;
+        // Shift keeps the move to one axis.
+        if (next.shiftKey) {
+          if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+          else dx = 0;
+        }
+        // Ctrl or Cmd moves freely.
+        const free = next.ctrlKey || next.metaKey;
+        const distance = free ? -1 : SNAP_DISTANCE / scale;
+        const snapX = snap(
+          [bounds.x, bounds.x + bounds.width / 2, bounds.x + bounds.width].map(
+            (point) => point + dx,
+          ),
+          targetsX,
+          distance,
+        );
+        const snapY = snap(
+          [bounds.y, bounds.y + bounds.height / 2, bounds.y + bounds.height].map(
+            (point) => point + dy,
+          ),
+          targetsY,
+          distance,
+        );
+        dx += snapX.shift;
+        dy += snapY.shift;
+        setGuides({ x: snapX.lines, y: snapY.lines });
+        onChange(
+          Object.fromEntries(
+            moving.map((item) => [
+              item.id,
+              { x: Math.round(item.x + dx), y: Math.round(item.y + dy) },
+            ]),
+          ),
+          key,
+        );
+      },
+      () => setGuides(null),
     );
   }
 
   // Side handles change the width and let the text reflow. Corner handles
   // scale the whole element, text size included, from the opposite corner.
   function startResize(
-    event: React.PointerEvent<HTMLElement>,
+    event: React.PointerEvent,
     element: KitElement,
     handle: Handle,
   ) {
-    const box = event.currentTarget.closest<HTMLElement>("[data-box]");
-    const height = box?.offsetHeight ?? 0;
+    const { height } = measureBox(element);
     const west = handle.includes("w");
     const north = handle.includes("n");
     const corner = handle.length === 2;
+    const key = `${GESTURE}${++gesture.current}`;
 
-    track(event, (dx) => {
+    track(event, (screenX) => {
+      const dx = screenX / scale;
       let width = Math.max(MIN_WIDTH, element.width + (west ? -dx : dx));
       const patch: Partial<KitElement> = {};
       if (corner) {
@@ -196,114 +418,245 @@ export function Canvas({
       }
       patch.width = Math.round(width);
       if (west) patch.x = Math.round(element.x + element.width - width);
-      onChange(element.id, patch);
+      onChange({ [element.id]: patch }, key);
     });
   }
 
-  const selected = elements.find((element) => element.id === selectedId);
-  const editing = selected?.id === editingId;
+  // Dragging on empty canvas draws a box and selects what it touches.
+  function startMarquee(event: React.PointerEvent<HTMLDivElement>) {
+    if (event.button === 2) return;
+    if (spaceHeld || event.button === 1) return startPan(event);
+
+    const root = event.currentTarget.getBoundingClientRect();
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const kept = event.shiftKey ? selectedIds : [];
+    if (!event.shiftKey) onSelect([]);
+
+    track(
+      event,
+      (dx, dy) => {
+        const left = Math.min(startX, startX + dx);
+        const top = Math.min(startY, startY + dy);
+        const right = Math.max(startX, startX + dx);
+        const bottom = Math.max(startY, startY + dy);
+        setMarquee({
+          left: left - root.left,
+          top: top - root.top,
+          width: right - left,
+          height: bottom - top,
+        });
+        const touched = elements
+          .filter((element) => !element.hidden && !element.locked)
+          .filter((element) => {
+            const rect = frame.current
+              ?.querySelector(`[data-element-id="${element.id}"]`)
+              ?.getBoundingClientRect();
+            return (
+              rect &&
+              rect.left < right &&
+              rect.right > left &&
+              rect.top < bottom &&
+              rect.bottom > top
+            );
+          })
+          .map((element) => element.id);
+        onSelect([...new Set([...kept, ...touched])]);
+      },
+      () => setMarquee(null),
+    );
+  }
+
+  const shown = elements.filter((element) => !element.hidden);
+  const selected = shown.filter((element) => selectedIds.includes(element.id));
+  const single = selected.length === 1 ? selected[0] : undefined;
+  const editing = single !== undefined && single.id === editingId;
+
   const stageStyle = {
     width: FLYER.width,
     height: FLYER.height,
-    transform: `scale(${scale})`,
+    transform: `scale(${fit})`,
     // Lets selection chrome stay the same size on screen at any scale.
     "--px": `${1 / scale}px`,
   } as React.CSSProperties;
 
   return (
-    <div
-      className="@container-[size] min-h-0 flex-1 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6 pb-20 md:p-10 md:pb-20"
-      onPointerDown={() => onSelect(null)}
-    >
-      <div className="flex h-full items-center justify-center">
-        <div
-          ref={frameRef}
-          aria-label="Flyer"
-          className={cn(
-            "relative aspect-4/5 w-[min(100cqw,100cqh*4/5)] rounded-lg ring-1 ring-border",
-            isOver && "ring-2 ring-ring",
-          )}
-        >
-          {scale > 0 && (
-            <>
-              {/* The artwork, clipped to the frame. */}
-              <div
-                className="absolute inset-0 overflow-hidden rounded-lg"
-                style={{ backgroundColor: background }}
-              >
-                <div className="origin-top-left" style={stageStyle}>
-                  {elements.map((element) =>
-                    element.id === editingId ? (
-                      <EditableText
-                        key={element.id}
-                        element={element}
-                        onChange={(text) => onChange(element.id, { text })}
-                        onDone={() => setEditingId(null)}
-                      />
-                    ) : (
-                      <div
-                        key={element.id}
-                        className={cn(BOX_CLASS, "cursor-move")}
-                        style={boxStyle(element)}
-                        onPointerDown={(event) => startMove(event, element)}
-                        onDoubleClick={() => setEditingId(element.id)}
-                      >
-                        <ShownText text={element.text} details={details} />
-                      </div>
-                    ),
-                  )}
+    <ContextMenu>
+      <ContextMenuTrigger
+        render={
+          <div
+            ref={rootRef}
+            className={cn(
+              "@container-[size] relative min-h-0 flex-1 overflow-hidden bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6 pb-20 md:p-10 md:pb-20",
+              spaceHeld && "cursor-grab",
+            )}
+            onPointerDown={startMarquee}
+          />
+        }
+      >
+        <div className="flex h-full items-center justify-center">
+          <div
+            ref={frameRef}
+            aria-label="Flyer"
+            className={cn(
+              "relative aspect-4/5 w-[min(100cqw,100cqh*4/5)] rounded-lg ring-1 ring-border",
+              isOver && "ring-2 ring-ring",
+            )}
+            style={{
+              transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
+            }}
+          >
+            {fit > 0 && (
+              <>
+                {/* The artwork, clipped to the frame. */}
+                <div
+                  className="absolute inset-0 overflow-hidden rounded-lg"
+                  style={{ backgroundColor: background }}
+                >
+                  <div className="origin-top-left" style={stageStyle}>
+                    {shown.map((element) =>
+                      element.id === editingId ? (
+                        <EditableText
+                          key={element.id}
+                          element={element}
+                          onChange={(text) =>
+                            onChange({ [element.id]: { text } }, `type:${element.id}`)
+                          }
+                          onDone={() => setEditingId(null)}
+                        />
+                      ) : (
+                        <div
+                          key={element.id}
+                          data-element-id={element.id}
+                          className={cn(
+                            BOX_CLASS,
+                            element.locked
+                              ? "pointer-events-none"
+                              : "cursor-move",
+                          )}
+                          style={boxStyle(element)}
+                          onPointerDown={(event) => startMove(event, element)}
+                          onDoubleClick={() => setEditingId(element.id)}
+                        >
+                          <ShownText text={element.text} details={details} />
+                        </div>
+                      ),
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              {/* Selection chrome, on a second stage that is not clipped so
-                  it stays reachable past the frame's edge. The box repeats
-                  the element with hidden text to match its size exactly. */}
-              {selected && (
+                {/* Selection chrome and guides, on a second stage that is
+                    not clipped so it stays reachable past the frame's edge.
+                    Each box repeats its element with hidden text to match
+                    its size exactly. */}
                 <div
                   className="pointer-events-none absolute top-0 left-0 origin-top-left"
                   style={stageStyle}
                 >
-                  <div
-                    data-box
-                    className={cn(BOX_CLASS, "invisible")}
-                    style={boxStyle(selected)}
-                  >
-                    {editing ? (
-                      selected.text
-                    ) : (
-                      <ShownText text={selected.text} details={details} />
-                    )}
-                    {/* While typing, the outline stays but lets clicks
-                        through to the text. */}
+                  {selected.map((element) => {
+                    const typing = editing && element === single;
+                    const grabbable = !typing && !element.locked;
+                    return (
+                      <div
+                        key={element.id}
+                        className={cn(BOX_CLASS, "invisible")}
+                        style={boxStyle(element)}
+                      >
+                        {typing ? (
+                          element.text
+                        ) : (
+                          <ShownText text={element.text} details={details} />
+                        )}
+                        {/* While typing, the outline stays but lets clicks
+                            through to the text. */}
+                        <div
+                          className={cn(
+                            "visible absolute inset-0 border-(length:--bw) border-blue-500 [--bw:calc(var(--px)*1.5)]",
+                            grabbable && "pointer-events-auto cursor-move",
+                          )}
+                          onPointerDown={(event) => startMove(event, element)}
+                          onDoubleClick={() => setEditingId(element.id)}
+                        >
+                          {grabbable &&
+                            element === single &&
+                            HANDLES.map((handle) => (
+                              <div
+                                key={handle.id}
+                                className={cn(
+                                  "absolute size-(--hs) -translate-1/2 border-(length:--bw) border-blue-500 bg-white [--hs:calc(var(--px)*9)]",
+                                  handle.className,
+                                )}
+                                onPointerDown={(event) =>
+                                  startResize(event, element, handle.id)
+                                }
+                              />
+                            ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Lines showing what a dragged element has snapped to. */}
+                  {guides?.x.map((x) => (
                     <div
-                      className={cn(
-                        "visible absolute inset-0 border-(length:--bw) border-blue-500 [--bw:calc(var(--px)*1.5)]",
-                        !editing && "pointer-events-auto cursor-move",
-                      )}
-                      onPointerDown={(event) => startMove(event, selected)}
-                      onDoubleClick={() => setEditingId(selected.id)}
-                    >
-                      {!editing &&
-                        HANDLES.map((handle) => (
-                          <div
-                            key={handle.id}
-                            className={cn(
-                              "absolute size-(--hs) -translate-1/2 border-(length:--bw) border-blue-500 bg-white [--hs:calc(var(--px)*9)]",
-                              handle.className,
-                            )}
-                            onPointerDown={(event) =>
-                              startResize(event, selected, handle.id)
-                            }
-                          />
-                        ))}
-                    </div>
-                  </div>
+                      key={`x${x}`}
+                      className="absolute inset-y-0 w-(--px) bg-pink-500"
+                      style={{ left: x }}
+                    />
+                  ))}
+                  {guides?.y.map((y) => (
+                    <div
+                      key={`y${y}`}
+                      className="absolute inset-x-0 h-(--px) bg-pink-500"
+                      style={{ top: y }}
+                    />
+                  ))}
                 </div>
-              )}
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
-    </div>
+
+        {marquee && (
+          <div
+            className="pointer-events-none absolute border border-blue-500 bg-blue-500/10"
+            style={marquee}
+          />
+        )}
+
+        {/* Zoom: out, back to fit, in. */}
+        <ButtonGroup
+          className="absolute right-4 bottom-4"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <Button
+            variant="outline"
+            size="icon-lg"
+            aria-label="Zoom out"
+            onClick={() => zoomAt(1 / 1.25)}
+          >
+            <RiSubtractLine />
+          </Button>
+          <Button
+            variant="outline"
+            size="lg"
+            aria-label="Zoom to fit"
+            className="w-14 tabular-nums"
+            onClick={() => setView(FIT)}
+          >
+            {Math.round(view.zoom * 100)}%
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-lg"
+            aria-label="Zoom in"
+            onClick={() => zoomAt(1.25)}
+          >
+            <RiAddLine />
+          </Button>
+        </ButtonGroup>
+      </ContextMenuTrigger>
+      {menu}
+    </ContextMenu>
   );
 }

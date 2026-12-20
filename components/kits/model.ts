@@ -42,6 +42,11 @@ export const REGISTRY: {
 export type KitElement = {
   id: string;
   type: "text";
+  // A name given in the layers list. Without one the layer shows its text.
+  name: string;
+  // Locked elements can't be picked or moved on the flyer.
+  locked: boolean;
+  hidden: boolean;
   x: number;
   y: number;
   width: number;
@@ -75,6 +80,9 @@ export function createElement(
   return {
     id: crypto.randomUUID(),
     type: "text",
+    name: "",
+    locked: false,
+    hidden: false,
     ...defaults,
     x: Math.round(center.x - defaults.width / 2),
     y: Math.round(center.y - height / 2),
@@ -93,9 +101,39 @@ export function registryEntry(type: ElementType) {
 
 // What a layer is called in the layers list: its text as shown, like Figma.
 export function layerName(element: KitElement, details: Details) {
+  if (element.name.trim()) return element.name.trim();
   const shown = resolveText(element.text, details)
     .map((part) => part.text)
     .join("")
     .trim();
   return shown || registryEntry(element.type).label;
 }
+
+// An element's place and size in frame pixels. Height comes from the page,
+// since text sets its own.
+export type Box = { x: number; y: number; width: number; height: number };
+
+export function measureBox(element: KitElement): Box {
+  const node = document.querySelector<HTMLElement>(
+    `[data-element-id="${element.id}"]`,
+  );
+  return {
+    x: element.x,
+    y: element.y,
+    width: element.width,
+    height: node?.offsetHeight ?? element.fontSize * element.lineHeight,
+  };
+}
+
+export function unionBox(boxes: Box[]): Box {
+  const x = Math.min(...boxes.map((box) => box.x));
+  const y = Math.min(...boxes.map((box) => box.y));
+  return {
+    x,
+    y,
+    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+  };
+}
+
+export const FRAME_BOX: Box = { x: 0, y: 0, ...FLYER };

@@ -3,10 +3,25 @@
 import { useRef } from "react";
 import {
   RiAlignCenter,
+  RiAlignItemBottomLine,
+  RiAlignItemHorizontalCenterLine,
+  RiAlignItemLeftLine,
+  RiAlignItemRightLine,
+  RiAlignItemTopLine,
+  RiAlignItemVerticalCenterLine,
   RiAlignLeft,
   RiAlignRight,
   RiBracesLine,
+  RiLayoutColumnLine,
+  RiLayoutRowLine,
+  type RemixiconComponentType,
 } from "@remixicon/react";
+import { ButtonGroup } from "@/components/ui/button-group";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -80,6 +95,87 @@ function NumberField({
   );
 }
 
+export type Arrange =
+  | "left"
+  | "center"
+  | "right"
+  | "top"
+  | "middle"
+  | "bottom"
+  | "distribute-x"
+  | "distribute-y";
+
+const ALIGN: { id: Arrange; label: string; icon: RemixiconComponentType }[][] =
+  [
+    [
+      { id: "left", label: "Align left", icon: RiAlignItemLeftLine },
+      {
+        id: "center",
+        label: "Align centre",
+        icon: RiAlignItemHorizontalCenterLine,
+      },
+      { id: "right", label: "Align right", icon: RiAlignItemRightLine },
+    ],
+    [
+      { id: "top", label: "Align top", icon: RiAlignItemTopLine },
+      {
+        id: "middle",
+        label: "Align middle",
+        icon: RiAlignItemVerticalCenterLine,
+      },
+      { id: "bottom", label: "Align bottom", icon: RiAlignItemBottomLine },
+    ],
+    [
+      {
+        id: "distribute-x",
+        label: "Distribute horizontally",
+        icon: RiLayoutColumnLine,
+      },
+      {
+        id: "distribute-y",
+        label: "Distribute vertically",
+        icon: RiLayoutRowLine,
+      },
+    ],
+  ];
+
+// Align and distribute. One element lines up with the flyer; several line up
+// with each other. Distributing needs three or more.
+function ArrangeTools({
+  count,
+  onArrange,
+}: {
+  count: number;
+  onArrange: (arrange: Arrange) => void;
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {ALIGN.map((group, index) => (
+        <ButtonGroup key={index}>
+          {group.map(({ id, label, icon: Icon }) => (
+            <Tooltip key={id}>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label={label}
+                    disabled={id.startsWith("distribute") && count < 3}
+                    onClick={() => onArrange(id)}
+                  />
+                }
+              >
+                <Icon />
+              </TooltipTrigger>
+              <TooltipContent>{label}</TooltipContent>
+            </Tooltip>
+          ))}
+        </ButtonGroup>
+      ))}
+    </div>
+  );
+}
+
 // The element's text, with a menu that drops a detail field in at the caret.
 function TextEditor({
   text,
@@ -140,16 +236,20 @@ function TextEditor({
 // The design editor for the selected element. With nothing selected it
 // edits the asset itself.
 export function Inspector({
-  element,
+  selection,
   background,
   onChange,
+  onArrange,
   onBackgroundChange,
 }: {
-  element: KitElement | undefined;
+  selection: KitElement[];
   background: string;
   onChange: (patch: Partial<KitElement>) => void;
+  onArrange: (arrange: Arrange) => void;
   onBackgroundChange: (color: string) => void;
 }) {
+  const [element] = selection;
+
   if (!element) {
     return (
       <FieldGroup className="p-4">
@@ -178,8 +278,20 @@ export function Inspector({
     );
   }
 
+  if (selection.length > 1) {
+    return (
+      <FieldGroup className="p-4">
+        <FieldSet>
+          <FieldLegend>{selection.length} elements</FieldLegend>
+          <ArrangeTools count={selection.length} onArrange={onArrange} />
+        </FieldSet>
+      </FieldGroup>
+    );
+  }
+
   return (
     <FieldGroup className="p-4">
+      <ArrangeTools count={1} onArrange={onArrange} />
       <FieldSet>
         <FieldLegend>{registryEntry(element.type).label}</FieldLegend>
         <TextEditor
