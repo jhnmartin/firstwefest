@@ -6,12 +6,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import {
   Sidebar,
   SidebarContent,
@@ -32,6 +28,26 @@ export const metadata: Metadata = {
 // The flyer is the first asset in a kit. 4:5 is the Instagram feed portrait
 // size, 1080 × 1350.
 const FLYER = { width: 1080, height: 1350 };
+
+// The event details a kit is built from. Nothing reads these yet.
+const DETAIL_FIELDS = [
+  { id: "event-title", label: "Event title", type: "text", placeholder: "" },
+  { id: "doors-open", label: "Doors open", type: "time", placeholder: "" },
+  { id: "doors-close", label: "Doors close", type: "time", placeholder: "" },
+  {
+    id: "doors-custom-text",
+    label: "Doors custom text",
+    type: "text",
+    placeholder: "e.g. Doors at 9, 21+",
+  },
+  { id: "venue-name", label: "Venue name", type: "text", placeholder: "" },
+  {
+    id: "venue-address",
+    label: "Venue address",
+    type: "text",
+    placeholder: "",
+  },
+];
 
 export default function KitsPage() {
   return (
@@ -56,14 +72,20 @@ export default function KitsPage() {
               </SidebarGroupLabel>
               <CollapsibleContent>
                 <SidebarGroupContent>
-                  <Empty className="border">
-                    <EmptyHeader>
-                      <EmptyTitle>No details yet</EmptyTitle>
-                      <EmptyDescription>
-                        Event details will go here.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
+                  <FieldGroup className="px-2 pb-2">
+                    {DETAIL_FIELDS.map((field) => (
+                      <Field key={field.id}>
+                        <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
+                        <Input
+                          id={field.id}
+                          name={field.id}
+                          type={field.type}
+                          placeholder={field.placeholder}
+                          autoComplete="off"
+                        />
+                      </Field>
+                    ))}
+                  </FieldGroup>
                 </SidebarGroupContent>
               </CollapsibleContent>
             </SidebarGroup>
