@@ -22,6 +22,8 @@ import {
 } from "@dnd-kit/sortable";
 import {
   RiArrowDownSLine,
+  RiArrowLeftSLine,
+  RiArrowRightSLine,
   RiArtboardLine,
   RiCalendarLine,
   RiDeleteBinLine,
@@ -348,6 +350,9 @@ export function KitBuilder() {
   const [elements, setElements] = useState<KitElement[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [background, setBackground] = useState("#0a0a0a");
+  // The left sidebar is two panels: the kit, and the editor for the asset
+  // picked from it, which slides in over the kit.
+  const [panel, setPanel] = useState<"kit" | "asset">("kit");
   const [dragging, setDragging] = useState<ElementType | null>(null);
 
   // A small drag distance, so a click on a registry card still counts.
@@ -446,8 +451,7 @@ export function KitBuilder() {
       onDragCancel={() => setDragging(null)}
     >
       <SidebarProvider className="h-svh">
-        {/* What is in the kit: its assets, the event's details, the elements
-            that can be added and the layers on the focused asset. It
+        {/* The kit and, one level in, the focused asset's editor. It
             collapses to a narrow rail that keeps the trigger. */}
         <Sidebar collapsible="icon">
           <SidebarHeader className="flex-row items-center justify-between">
@@ -456,63 +460,101 @@ export function KitBuilder() {
             </h1>
             <SidebarTrigger />
           </SidebarHeader>
-          <SidebarContent className="group-data-[collapsible=icon]:hidden">
-            <ToolGroup title="Assets">
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton isActive>
-                    <RiArtboardLine />
-                    <span>Flyer</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </ToolGroup>
+          <SidebarContent className="overflow-hidden! group-data-[collapsible=icon]:hidden">
+            <div
+              className={cn(
+                "flex min-h-0 w-[200%] flex-1 transition-transform duration-200 ease-out motion-reduce:transition-none",
+                panel === "asset" && "-translate-x-1/2",
+              )}
+            >
+              {/* The kit: its assets and the event's details. */}
+              <div
+                className="no-scrollbar flex w-1/2 flex-col overflow-y-auto"
+                inert={panel !== "kit"}
+              >
+                <ToolGroup title="Assets">
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton
+                        isActive
+                        onClick={() => setPanel("asset")}
+                      >
+                        <RiArtboardLine />
+                        <span>Flyer</span>
+                        <RiArrowRightSLine className="ml-auto" />
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </ToolGroup>
 
-            <ToolGroup title="Details">
-              <FieldGroup className="px-2 pb-2">
-                <DateTimeField id="doors-open" label="Doors open" />
-                <DateTimeField id="doors-close" label="Doors close" />
-                {TEXT_FIELDS.map((field) => (
-                  <Field key={field.id}>
-                    <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
-                    <Input
-                      id={field.id}
-                      name={field.id}
-                      placeholder={field.placeholder}
-                      autoComplete="off"
-                    />
-                  </Field>
-                ))}
-              </FieldGroup>
-            </ToolGroup>
+                <ToolGroup title="Details">
+                  <FieldGroup className="px-2 pb-2">
+                    <DateTimeField id="doors-open" label="Doors open" />
+                    <DateTimeField id="doors-close" label="Doors close" />
+                    {TEXT_FIELDS.map((field) => (
+                      <Field key={field.id}>
+                        <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
+                        <Input
+                          id={field.id}
+                          name={field.id}
+                          placeholder={field.placeholder}
+                          autoComplete="off"
+                        />
+                      </Field>
+                    ))}
+                  </FieldGroup>
+                </ToolGroup>
+              </div>
 
-            <ToolGroup title="Elements">
-              {/* The component registry: one square card per design element,
-                  scrolling sideways. */}
-              <ScrollArea aria-label="Component registry" className="w-full">
-                <ul className="flex w-max gap-2 px-2 pt-1 pb-3">
-                  {REGISTRY.map(({ type, enabled }) => (
-                    <li key={type}>
-                      <RegistryItem
-                        type={type}
-                        enabled={enabled}
-                        onAdd={() => add(type as KitElement["type"])}
-                      />
-                    </li>
-                  ))}
-                </ul>
-                <ScrollBar orientation="horizontal" />
-              </ScrollArea>
-            </ToolGroup>
+              {/* The focused asset's editor: the elements that can be added
+                  and the layers already on it. */}
+              <div
+                className="no-scrollbar flex w-1/2 flex-col overflow-y-auto"
+                inert={panel !== "asset"}
+              >
+                <SidebarGroup>
+                  <SidebarMenu>
+                    <SidebarMenuItem>
+                      <SidebarMenuButton onClick={() => setPanel("kit")}>
+                        <RiArrowLeftSLine />
+                        <span className="font-medium">Flyer</span>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  </SidebarMenu>
+                </SidebarGroup>
 
-            <ToolGroup title="Layers" grow>
-              <Layers
-                elements={elements}
-                selectedId={selectedId}
-                onSelect={setSelectedId}
-                onRemove={remove}
-              />
-            </ToolGroup>
+                <ToolGroup title="Elements">
+                  {/* The component registry: one square card per design
+                      element, scrolling sideways. */}
+                  <ScrollArea
+                    aria-label="Component registry"
+                    className="w-full"
+                  >
+                    <ul className="flex w-max gap-2 px-2 pt-1 pb-3">
+                      {REGISTRY.map(({ type, enabled }) => (
+                        <li key={type}>
+                          <RegistryItem
+                            type={type}
+                            enabled={enabled}
+                            onAdd={() => add(type as KitElement["type"])}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                    <ScrollBar orientation="horizontal" />
+                  </ScrollArea>
+                </ToolGroup>
+
+                <ToolGroup title="Layers" grow>
+                  <Layers
+                    elements={elements}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    onRemove={remove}
+                  />
+                </ToolGroup>
+              </div>
+            </div>
           </SidebarContent>
         </Sidebar>
 
