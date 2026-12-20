@@ -2,9 +2,6 @@
 
 import { useState } from "react";
 import {
-  RiAlignCenter,
-  RiAlignLeft,
-  RiAlignRight,
   RiArrowDownSLine,
   RiCalendarLine,
   RiHeading,
@@ -30,14 +27,6 @@ import {
 } from "@/components/ui/popover";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -48,13 +37,12 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 // The flyer is the first asset in a kit. 4:5 is the Instagram feed portrait
 // size, 1080 × 1350.
 const FLYER = { width: 1080, height: 1350 };
 
-// Placeholder style options, to be refined. Each maps to a font the site
+// The fonts a flyer can use. Each maps to a font the site
 // already loads in the root layout.
 const FONTS = [
   { label: "Anton", value: "anton", family: "var(--font-anton)" },
@@ -67,33 +55,18 @@ type Align = "left" | "center" | "right";
 type Kit = {
   title: string;
   headingFont: string;
-  bodyFont: string;
   backgroundColor: string;
   textColor: string;
-  accentColor: string;
   align: Align;
 };
 
 const DEFAULT_KIT: Kit = {
   title: "",
   headingFont: "anton",
-  bodyFont: "figtree",
   backgroundColor: "#0a0a0a",
   textColor: "#ffffff",
-  accentColor: "#bef264",
   align: "center",
 };
-
-const FONT_FIELDS = [
-  { key: "headingFont", id: "heading-font", label: "Heading font" },
-  { key: "bodyFont", id: "body-font", label: "Body font" },
-] as const;
-
-const COLOR_FIELDS = [
-  { key: "backgroundColor", id: "background-color", label: "Background" },
-  { key: "textColor", id: "text-color", label: "Text" },
-  { key: "accentColor", id: "accent-color", label: "Accent" },
-] as const;
 
 const TEXT_FIELDS = [
   {
@@ -235,73 +208,6 @@ export function KitBuilder() {
                   />
                 </Field>
               ))}
-            </FieldGroup>
-          </ToolGroup>
-
-          <ToolGroup title="Style">
-            <FieldGroup className="px-2 pb-2">
-              {FONT_FIELDS.map((field) => (
-                <Field key={field.id}>
-                  <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
-                  <Select
-                    items={FONTS}
-                    value={kit[field.key]}
-                    onValueChange={(value) => {
-                      if (value) update({ [field.key]: value });
-                    }}
-                  >
-                    <SelectTrigger id={field.id} className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {FONTS.map((font) => (
-                          <SelectItem key={font.value} value={font.value}>
-                            {font.label}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                </Field>
-              ))}
-              {COLOR_FIELDS.map((field) => (
-                <Field key={field.id} orientation="horizontal">
-                  <FieldLabel htmlFor={field.id}>{field.label}</FieldLabel>
-                  <Input
-                    id={field.id}
-                    name={field.id}
-                    type="color"
-                    value={kit[field.key]}
-                    onChange={(event) =>
-                      update({ [field.key]: event.target.value })
-                    }
-                    className="w-12 p-0.5"
-                  />
-                </Field>
-              ))}
-              <Field>
-                <FieldLabel>Text alignment</FieldLabel>
-                <ToggleGroup
-                  value={[kit.align]}
-                  onValueChange={(value) => {
-                    // Clicking the active item clears it; keep the current one.
-                    if (value[0]) update({ align: value[0] as Align });
-                  }}
-                  variant="outline"
-                  aria-label="Text alignment"
-                >
-                  <ToggleGroupItem value="left" aria-label="Left">
-                    <RiAlignLeft />
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="center" aria-label="Center">
-                    <RiAlignCenter />
-                  </ToggleGroupItem>
-                  <ToggleGroupItem value="right" aria-label="Right">
-                    <RiAlignRight />
-                  </ToggleGroupItem>
-                </ToggleGroup>
-              </Field>
             </FieldGroup>
           </ToolGroup>
         </SidebarContent>
