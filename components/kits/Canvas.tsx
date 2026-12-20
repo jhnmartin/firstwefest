@@ -154,12 +154,12 @@ export function Canvas({
       className="@container-[size] min-h-0 flex-1 bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] bg-size-[24px_24px] p-6 pb-20 md:p-10 md:pb-20"
       onPointerDown={() => onSelect(null)}
     >
-      <div className="flex h-full flex-col items-center justify-center gap-3">
+      <div className="flex h-full items-center justify-center">
         <div
           ref={frameRef}
           aria-label="Flyer"
           className={cn(
-            "relative aspect-4/5 w-[min(100cqw,(100cqh-2rem)*4/5)] rounded-lg ring-1 ring-border",
+            "relative aspect-4/5 w-[min(100cqw,100cqh*4/5)] rounded-lg ring-1 ring-border",
             isOver && "ring-2 ring-ring",
           )}
         >
@@ -221,9 +221,6 @@ export function Canvas({
             </>
           )}
         </div>
-        <p className="h-5 font-mono text-xs uppercase tracking-widest text-muted-foreground">
-          Flyer · 4:5 · {FLYER.width} × {FLYER.height}
-        </p>
       </div>
     </div>
   );
