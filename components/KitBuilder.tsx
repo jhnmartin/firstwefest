@@ -15,7 +15,7 @@ import {
 } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardTitle } from "@/components/ui/card";
 import {
   Collapsible,
   CollapsibleContent,
@@ -359,16 +359,14 @@ export function KitBuilder() {
           {/* The component registry: one square card per design element,
               scrolling sideways. */}
           <ScrollArea aria-label="Component registry" className="w-full">
-            <ul className="flex w-max gap-2 px-2 pb-3">
+            <ul className="flex w-max gap-2 px-2 pt-1 pb-3">
               {DESIGN_COMPONENTS.map(({ id, label, icon: Icon }) => (
                 <li key={id}>
-                  <Card size="sm" className="size-30 justify-between">
-                    <CardContent>
-                      <Icon className="size-6 text-muted-foreground" />
+                  <Card className="size-20 justify-center py-0">
+                    <CardContent className="flex flex-col items-center gap-1.5 px-1">
+                      <Icon className="size-5 text-muted-foreground" />
+                      <CardTitle className="text-xs">{label}</CardTitle>
                     </CardContent>
-                    <CardHeader>
-                      <CardTitle>{label}</CardTitle>
-                    </CardHeader>
                   </Card>
                 </li>
               ))}
