@@ -184,15 +184,16 @@ export function KitBuilder() {
 
   return (
     <SidebarProvider className="h-svh">
-      {/* The toolbox. Each tool is a collapsible group. On phones the
-          sidebar becomes a sheet opened from the trigger in the top bar. */}
-      <Sidebar>
-        <SidebarHeader>
-          <h1 className="px-2 py-1 text-xl font-extrabold uppercase leading-none text-primary">
+      {/* The toolbox. Each tool is a collapsible group. It collapses to
+          a narrow rail that keeps the trigger, and is a sheet on phones. */}
+      <Sidebar collapsible="icon">
+        <SidebarHeader className="flex-row items-center justify-between">
+          <h1 className="px-2 py-1 text-xl font-extrabold uppercase leading-none text-primary group-data-[collapsible=icon]:hidden">
             Kits
           </h1>
+          <SidebarTrigger />
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="group-data-[collapsible=icon]:hidden">
           <ToolGroup title="Details">
             <FieldGroup className="px-2 pb-2">
               <Field>
@@ -291,12 +292,9 @@ export function KitBuilder() {
       </Sidebar>
 
       <SidebarInset className="min-h-0 min-w-0">
-        <header className="flex shrink-0 items-center justify-between gap-6 border-b px-3 py-2 md:px-4">
-          <SidebarTrigger />
-          <p className="truncate font-mono text-xs uppercase tracking-widest text-muted-foreground">
-            {kit.title || "Untitled event"}
-          </p>
-        </header>
+        {/* The left sidebar is a sheet on phones, so its own trigger is out
+            of reach there. */}
+        <SidebarTrigger className="absolute top-2 left-2 z-10 md:hidden" />
 
         {/* The canvas. A size container, so the artboard can fit itself to
             whichever of the canvas's width or height runs out first. */}
@@ -329,6 +327,20 @@ export function KitBuilder() {
           </div>
         </div>
       </SidebarInset>
+
+      {/* Design tools will move here from the left sidebar once they work. */}
+      <Sidebar
+        side="right"
+        collapsible="none"
+        className="hidden border-l md:flex"
+      >
+        <SidebarHeader>
+          <h2 className="px-2 py-1 text-xl font-extrabold uppercase leading-none text-primary">
+            Design
+          </h2>
+        </SidebarHeader>
+        <SidebarContent />
+      </Sidebar>
     </SidebarProvider>
   );
 }
