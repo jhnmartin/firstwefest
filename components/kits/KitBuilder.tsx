@@ -5,12 +5,21 @@ import {
   DndContext,
   DragOverlay,
   PointerSensor,
+  closestCenter,
+  pointerWithin,
   useDraggable,
   useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
 } from "@dnd-kit/core";
+import {
+  SortableContext,
+  arrayMove,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import {
   RiArrowDownSLine,
   RiArtboardLine,
@@ -69,6 +78,22 @@ import {
 
 const LAYERS_DROP_ID = "layers";
 
+// How far a new element steps down and right when it would land exactly on
+// top of another, so a duplicate is visible.
+const DUPLICATE_OFFSET = 24;
+
+// Registry cards land on whatever is under the pointer. Layers being
+// reordered only look at the other layers.
+const detectCollision: CollisionDetection = (args) => {
+  if (!args.active.data.current?.sortable) return pointerWithin(args);
+  return closestCenter({
+    ...args,
+    droppableContainers: args.droppableContainers.filter(
+      (container) => container.data.current?.sortable,
+    ),
+  });
+};
+
 const TEXT_FIELDS = [
   {
     id: "doors-custom-text",
@@ -82,20 +107,29 @@ const TEXT_FIELDS = [
 // One collapsible section of the toolbox.
 function ToolGroup({
   title,
+  grow = false,
   children,
 }: {
   title: string;
+  // Take up whatever height the sidebar has left.
+  grow?: boolean;
   children: React.ReactNode;
 }) {
+  const fill = grow && "flex flex-1 flex-col";
   return (
-    <Collapsible defaultOpen>
-      <SidebarGroup>
+    <Collapsible
+      defaultOpen
+      className={cn(grow && "flex min-h-40 flex-1 flex-col")}
+    >
+      <SidebarGroup className={cn(grow && "flex-1")}>
         <SidebarGroupLabel render={<CollapsibleTrigger />}>
           {title}
           <RiArrowDownSLine className="ml-auto transition-transform in-data-panel-open:rotate-180" />
         </SidebarGroupLabel>
-        <CollapsibleContent>
-          <SidebarGroupContent>{children}</SidebarGroupContent>
+        <CollapsibleContent className={cn(fill)}>
+          <SidebarGroupContent className={cn(fill)}>
+            {children}
+          </SidebarGroupContent>
         </CollapsibleContent>
       </SidebarGroup>
     </Collapsible>
@@ -201,8 +235,62 @@ function RegistryItem({
   );
 }
 
-// The elements on the focused asset, top-most first. Also a drop zone for
-// registry cards.
+// One line in the layers list. Drag it to reorder.
+function LayerItem({
+  element,
+  isSelected,
+  onSelect,
+  onRemove,
+}: {
+  element: KitElement;
+  isSelected: boolean;
+  onSelect: () => void;
+  onRemove: () => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: element.id });
+  const Icon = registryEntry(element.type).icon;
+
+  return (
+    <SidebarMenuItem
+      ref={setNodeRef}
+      className={cn(isDragging && "z-10 opacity-80")}
+      style={{
+        // Layers only move up and down.
+        transform: transform ? `translateY(${transform.y}px)` : undefined,
+        transition,
+      }}
+    >
+      <SidebarMenuButton
+        isActive={isSelected}
+        onClick={onSelect}
+        className="cursor-grab touch-none"
+        {...attributes}
+        {...listeners}
+      >
+        <Icon />
+        <span>{layerName(element)}</span>
+      </SidebarMenuButton>
+      <SidebarMenuAction
+        showOnHover
+        aria-label="Delete element"
+        onClick={onRemove}
+      >
+        <RiDeleteBinLine />
+      </SidebarMenuAction>
+    </SidebarMenuItem>
+  );
+}
+
+// The elements on the focused asset, top-most first: the top of the list is
+// the front of the flyer. Also a drop zone for registry cards, filling the
+// rest of the sidebar.
 function Layers({
   elements,
   selectedId,
@@ -215,11 +303,15 @@ function Layers({
   onRemove: (id: string) => void;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: LAYERS_DROP_ID });
+  const topFirst = [...elements].reverse();
 
   return (
     <div
       ref={setNodeRef}
-      className={cn("rounded-md", isOver && "ring-2 ring-ring")}
+      className={cn(
+        "flex flex-1 flex-col rounded-md",
+        isOver && "ring-2 ring-ring",
+      )}
     >
       {elements.length === 0 ? (
         <Empty className="mx-2 mb-2 border">
@@ -231,29 +323,22 @@ function Layers({
           </EmptyHeader>
         </Empty>
       ) : (
-        <SidebarMenu>
-          {[...elements].reverse().map((element) => {
-            const Icon = registryEntry(element.type).icon;
-            return (
-              <SidebarMenuItem key={element.id}>
-                <SidebarMenuButton
-                  isActive={element.id === selectedId}
-                  onClick={() => onSelect(element.id)}
-                >
-                  <Icon />
-                  <span>{layerName(element)}</span>
-                </SidebarMenuButton>
-                <SidebarMenuAction
-                  showOnHover
-                  aria-label="Delete element"
-                  onClick={() => onRemove(element.id)}
-                >
-                  <RiDeleteBinLine />
-                </SidebarMenuAction>
-              </SidebarMenuItem>
-            );
-          })}
-        </SidebarMenu>
+        <SortableContext
+          items={topFirst.map((element) => element.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          <SidebarMenu>
+            {topFirst.map((element) => (
+              <LayerItem
+                key={element.id}
+                element={element}
+                isSelected={element.id === selectedId}
+                onSelect={() => onSelect(element.id)}
+                onRemove={() => onRemove(element.id)}
+              />
+            ))}
+          </SidebarMenu>
+        </SortableContext>
       )}
     </div>
   );
@@ -274,6 +359,13 @@ export function KitBuilder() {
 
   function add(type: KitElement["type"], center?: { x: number; y: number }) {
     const element = createElement(type, center);
+    // Step clear of anything sitting at exactly the same spot.
+    while (
+      elements.some((other) => other.x === element.x && other.y === element.y)
+    ) {
+      element.x += DUPLICATE_OFFSET;
+      element.y += DUPLICATE_OFFSET;
+    }
     setElements((current) => [...current, element]);
     setSelectedId(element.id);
   }
@@ -293,6 +385,20 @@ export function KitBuilder() {
 
   function handleDragEnd({ active, over }: DragEndEvent) {
     setDragging(null);
+
+    // A layer dropped on another layer takes its place in the stack. The
+    // list shows the top-most element first; the array holds it last.
+    if (active.data.current?.sortable) {
+      if (over && over.id !== active.id) {
+        setElements((current) => {
+          const from = current.findIndex((item) => item.id === active.id);
+          const to = current.findIndex((item) => item.id === over.id);
+          return from < 0 || to < 0 ? current : arrayMove(current, from, to);
+        });
+      }
+      return;
+    }
+
     const type = active.data.current?.type as KitElement["type"] | undefined;
     if (!type || !over) return;
 
@@ -331,6 +437,7 @@ export function KitBuilder() {
     <DndContext
       id="kit-builder"
       autoScroll={false}
+      collisionDetection={detectCollision}
       sensors={sensors}
       onDragStart={({ active }) =>
         setDragging((active.data.current?.type as ElementType) ?? null)
@@ -398,7 +505,7 @@ export function KitBuilder() {
               </ScrollArea>
             </ToolGroup>
 
-            <ToolGroup title="Layers">
+            <ToolGroup title="Layers" grow>
               <Layers
                 elements={elements}
                 selectedId={selectedId}
