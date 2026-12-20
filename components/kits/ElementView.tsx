@@ -102,9 +102,12 @@ export function ElementContent({
   if (element.type === "effect") return null;
   if (!element.src) {
     return (
-      <div className="flex size-full flex-col items-center justify-center gap-4 border-4 border-dashed border-white/30 bg-white/5 text-[28px] text-white/60">
-        <RiImageAddLine className="size-16" />
-        Double-click to choose an image
+      // Sized off the box itself, so it reads at any asset size.
+      <div className="@container size-full">
+        <div className="flex size-full flex-col items-center justify-center gap-[2cqw] bg-white/10 text-center text-[4.5cqw] text-white/60 outline-dashed outline-[0.6cqw] -outline-offset-[0.6cqw] outline-white/30">
+          <RiImageAddLine className="size-[10cqw]" />
+          Double-click to choose an image
+        </div>
       </div>
     );
   }

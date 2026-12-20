@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import {
   Field,
+  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -52,6 +53,7 @@ import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { assetSize, type Asset } from "./assets";
 import { TOKEN_GROUPS, tokenText } from "./details";
 import {
   BLENDS,
@@ -744,18 +746,90 @@ function BackgroundControls({
   );
 }
 
+// The asset itself: its name and size, and for print its guides.
+function AssetControls({
+  asset,
+  showGuides,
+  onShowGuidesChange,
+  onChange,
+}: {
+  asset: Asset;
+  showGuides: boolean;
+  onShowGuidesChange: (show: boolean) => void;
+  onChange: (patch: Partial<Pick<Asset, "name" | "width" | "height">>) => void;
+}) {
+  return (
+    <Section title="Asset">
+      <Field>
+        <FieldLabel htmlFor="asset-name">Name</FieldLabel>
+        <Input
+          id="asset-name"
+          value={asset.name}
+          onChange={(event) => onChange({ name: event.target.value })}
+          autoComplete="off"
+        />
+      </Field>
+      {asset.presetId === "custom" ? (
+        <Row>
+          <NumberField
+            id="asset-width"
+            label="Width"
+            value={asset.width}
+            min={MIN_SIZE}
+            onChange={(width) => onChange({ width })}
+          />
+          <NumberField
+            id="asset-height"
+            label="Height"
+            value={asset.height}
+            min={MIN_SIZE}
+            onChange={(height) => onChange({ height })}
+          />
+        </Row>
+      ) : (
+        <Field>
+          <FieldLabel>Size</FieldLabel>
+          <FieldDescription>
+            {assetSize(asset)}
+            {asset.bleed > 0 &&
+              ` · ${asset.width} × ${asset.height} px with bleed`}
+          </FieldDescription>
+        </Field>
+      )}
+      {asset.bleed > 0 && (
+        <Field orientation="horizontal">
+          <FieldLabel htmlFor="asset-guides">Trim and safe lines</FieldLabel>
+          <Switch
+            id="asset-guides"
+            checked={showGuides}
+            onCheckedChange={onShowGuidesChange}
+          />
+        </Field>
+      )}
+    </Section>
+  );
+}
+
 // The design editor for the selection. With nothing selected it edits the
-// asset's background.
+// asset and its background.
 export function Inspector({
   selection,
-  background,
+  asset,
+  showGuides,
+  onShowGuidesChange,
+  onAssetChange,
   onChange,
   onArrange,
   onBackgroundChange,
   onPickImage,
 }: {
   selection: KitElement[];
-  background: Background;
+  asset: Asset;
+  showGuides: boolean;
+  onShowGuidesChange: (show: boolean) => void;
+  onAssetChange: (
+    patch: Partial<Pick<Asset, "name" | "width" | "height">>,
+  ) => void;
   onChange: Change;
   onArrange: (arrange: Arrange) => void;
   onBackgroundChange: (patch: Partial<Background>) => void;
@@ -767,8 +841,14 @@ export function Inspector({
   if (!element) {
     return (
       <FieldGroup className="p-4">
+        <AssetControls
+          asset={asset}
+          showGuides={showGuides}
+          onShowGuidesChange={onShowGuidesChange}
+          onChange={onAssetChange}
+        />
         <BackgroundControls
-          background={background}
+          background={asset.background}
           onChange={onBackgroundChange}
           onPick={() => onPickImage("background")}
         />

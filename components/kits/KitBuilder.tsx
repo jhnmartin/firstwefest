@@ -19,8 +19,10 @@ import {
   RiArrowGoBackLine,
   RiArrowGoForwardLine,
   RiArrowLeftSLine,
-  RiArrowRightSLine,
+  RiAddLine,
   RiArtboardLine,
+  RiDeleteBinLine,
+  RiFileCopyLine,
   type RemixiconComponentType,
 } from "@remixicon/react";
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,15 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { ContextMenuContent } from "@/components/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuShortcut,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import {
   Sidebar,
@@ -40,6 +51,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
@@ -67,17 +79,22 @@ import {
 } from "./ElementMenu";
 import { Inspector, type Arrange } from "./Inspector";
 import { Layers } from "./Layers";
+import {
+  PRESET_GROUPS,
+  assetSize,
+  createAsset,
+  presetSize,
+  type Asset,
+} from "./assets";
 import { EMPTY_DETAILS, type Details } from "./details";
 import { useHistory } from "./history";
 import {
-  DEFAULT_BACKGROUND,
-  FLYER,
-  FRAME_BOX,
   REGISTRY,
   createElement,
   measureBox,
   patched,
   registryEntry,
+  sizeScale,
   unionBox,
   type ElementPatch,
   type ElementType,
@@ -88,6 +105,9 @@ import {
 // How far a new element steps down and right when it would land exactly on
 // top of another, so a duplicate is visible.
 const DUPLICATE_OFFSET = 24;
+
+// A kit starts with the flyer.
+const FIRST_ASSET = "feed-portrait";
 
 // Tools dragged off the toolbar land on whatever is under the pointer.
 // Layers being reordered only look at the other layers.
@@ -248,12 +268,18 @@ export function KitBuilder() {
   const updateDetails = (patch: Partial<Details>) =>
     setDetails((current) => ({ ...current, ...patch }));
 
-  // The design, with undo and redo.
-  const { doc, apply, undo, redo, canUndo, canRedo } = useHistory({
-    elements: [],
-    background: DEFAULT_BACKGROUND,
-  });
-  const { elements, background } = doc;
+  // Every asset's design, with undo and redo. One asset is in focus on the
+  // canvas at a time.
+  const [initial] = useState(() => ({
+    assets: [createAsset(FIRST_ASSET, "first")],
+  }));
+  const { doc, apply, undo, redo, canUndo, canRedo } = useHistory(initial);
+  const { assets } = doc;
+  const [focusedId, setFocusedId] = useState(assets[0].id);
+  // Undo can take the focused asset away; fall back to the first.
+  const asset = assets.find((item) => item.id === focusedId) ?? assets[0];
+  const { elements } = asset;
+  const [showGuides, setShowGuides] = useState(true);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   // The elements last copied, for pasting.
@@ -279,14 +305,42 @@ export function KitBuilder() {
   );
   const ids = selection.map((element) => element.id);
 
+  // Change the focused asset.
+  function setAsset(update: (asset: Asset) => Asset, key?: string) {
+    apply(
+      (current) => ({
+        assets: current.assets.map((item) =>
+          item.id === asset.id ? update(item) : item,
+        ),
+      }),
+      key,
+    );
+  }
+
   function setElements(
     update: (elements: KitElement[]) => KitElement[],
     key?: string,
   ) {
-    apply(
-      (current) => ({ ...current, elements: update(current.elements) }),
-      key,
-    );
+    setAsset((item) => ({ ...item, elements: update(item.elements) }), key);
+  }
+
+  // Bring an asset into focus and open its editor.
+  function focus(id: string) {
+    setFocusedId(id);
+    setSelectedIds([]);
+    setPanel("asset");
+  }
+
+  function addAsset(next: Asset) {
+    apply((current) => ({ assets: [...current.assets, next] }));
+    focus(next.id);
+  }
+
+  function removeAsset(id: string) {
+    apply((current) => ({
+      assets: current.assets.filter((item) => item.id !== id),
+    }));
+    setSelectedIds([]);
   }
 
   // Change several elements at once.
@@ -315,9 +369,9 @@ export function KitBuilder() {
     const target = pickTarget.current;
 
     if (target === "background") {
-      apply((current) => ({
-        ...current,
-        background: { ...current.background, kind: "image", src },
+      setAsset((item) => ({
+        ...item,
+        background: { ...item.background, kind: "image", src },
       }));
       return;
     }
@@ -347,6 +401,7 @@ export function KitBuilder() {
   // of anything sitting at exactly the same spot.
   function insert(added: KitElement[]) {
     const placed: KitElement[] = [];
+    const offset = Math.round(DUPLICATE_OFFSET * sizeScale(asset));
     for (const element of added) {
       const next = { ...element, id: crypto.randomUUID() };
       while (
@@ -354,8 +409,8 @@ export function KitBuilder() {
           (other) => other.x === next.x && other.y === next.y,
         )
       ) {
-        next.x += DUPLICATE_OFFSET;
-        next.y += DUPLICATE_OFFSET;
+        next.x += offset;
+        next.y += offset;
       }
       placed.push(next);
     }
@@ -367,7 +422,7 @@ export function KitBuilder() {
   // What a click on a tool does.
   function runTool(type: ToolType) {
     if (type === "background") return setSelectedIds([]);
-    const [added] = insert([createElement(type)]);
+    const [added] = insert([createElement(type, asset)]);
     // A new image goes straight to choosing its picture.
     if (type === "image") pickImage(added.id);
   }
@@ -409,7 +464,10 @@ export function KitBuilder() {
       ...measureBox(element),
     }));
     if (boxes.length === 0) return;
-    const target = boxes.length === 1 ? FRAME_BOX : unionBox(boxes);
+    const target =
+      boxes.length === 1
+        ? { x: 0, y: 0, width: asset.width, height: asset.height }
+        : unionBox(boxes);
     const patches: Record<string, ElementPatch> = {};
 
     if (mode === "distribute-x" || mode === "distribute-y") {
@@ -468,15 +526,15 @@ export function KitBuilder() {
     const dropped = active.rect.current.translated;
     if (over.id === CANVAS_DROP_ID && dropped) {
       // Place the element where the tool was let go, in frame pixels.
-      const scale = over.rect.width / FLYER.width;
+      const scale = over.rect.width / asset.width;
       insert([
-        createElement(type, {
+        createElement(type, asset, {
           x: (dropped.left + dropped.width / 2 - over.rect.left) / scale,
           y: (dropped.top + dropped.height / 2 - over.rect.top) / scale,
         }),
       ]);
     } else {
-      insert([createElement(type)]);
+      insert([createElement(type, asset)]);
     }
   }
 
@@ -580,17 +638,74 @@ export function KitBuilder() {
               >
                 <ToolGroup title="Assets">
                   <SidebarMenu>
-                    <SidebarMenuItem>
-                      <SidebarMenuButton
-                        isActive
-                        onClick={() => setPanel("asset")}
-                      >
-                        <RiArtboardLine />
-                        <span>Flyer</span>
-                        <RiArrowRightSLine className="ml-auto" />
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
+                    {assets.map((item) => (
+                      <SidebarMenuItem key={item.id} className="group/asset">
+                        <SidebarMenuButton
+                          isActive={item.id === asset.id}
+                          onClick={() => focus(item.id)}
+                          className="h-auto pr-14!"
+                        >
+                          <RiArtboardLine />
+                          <span className="flex flex-col">
+                            <span className="truncate">{item.name}</span>
+                            <span className="truncate text-muted-foreground">
+                              {assetSize(item)}
+                            </span>
+                          </span>
+                        </SidebarMenuButton>
+                        <SidebarMenuAction
+                          aria-label={`Duplicate ${item.name}`}
+                          className="right-7 opacity-0 group-hover/asset:opacity-100 focus-visible:opacity-100"
+                          onClick={() =>
+                            addAsset({
+                              ...item,
+                              id: crypto.randomUUID(),
+                              name: `${item.name} copy`,
+                            })
+                          }
+                        >
+                          <RiFileCopyLine />
+                        </SidebarMenuAction>
+                        {assets.length > 1 && (
+                          <SidebarMenuAction
+                            aria-label={`Delete ${item.name}`}
+                            className="opacity-0 group-hover/asset:opacity-100 focus-visible:opacity-100"
+                            onClick={() => removeAsset(item.id)}
+                          >
+                            <RiDeleteBinLine />
+                          </SidebarMenuAction>
+                        )}
+                      </SidebarMenuItem>
+                    ))}
                   </SidebarMenu>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <Button variant="outline" className="mx-2 mt-2" />
+                      }
+                    >
+                      <RiAddLine data-icon="inline-start" />
+                      Add asset
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-60">
+                      {PRESET_GROUPS.map((group) => (
+                        <DropdownMenuGroup key={group.label}>
+                          <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+                          {group.presets.map((preset) => (
+                            <DropdownMenuItem
+                              key={preset.id}
+                              onClick={() => addAsset(createAsset(preset.id))}
+                            >
+                              {preset.name}
+                              <DropdownMenuShortcut>
+                                {presetSize(preset)}
+                              </DropdownMenuShortcut>
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuGroup>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </ToolGroup>
 
                 <ToolGroup title="Event">
@@ -623,7 +738,7 @@ export function KitBuilder() {
                     <SidebarMenuItem>
                       <SidebarMenuButton onClick={() => setPanel("kit")}>
                         <RiArrowLeftSLine />
-                        <span className="font-medium">Flyer</span>
+                        <span className="font-medium">{asset.name}</span>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
                   </SidebarMenu>
@@ -649,10 +764,12 @@ export function KitBuilder() {
               of reach there. */}
           <SidebarTrigger className="absolute top-2 left-2 z-10 md:hidden" />
           <Canvas
-            elements={elements}
+            // A fresh canvas per asset, so zoom and pan start over.
+            key={asset.id}
+            asset={asset}
             details={details}
             selectedIds={ids}
-            background={background}
+            showGuides={showGuides}
             menu={
               <ContextMenuContent className="w-52">
                 <ElementMenuItems actions={actions} />
@@ -702,9 +819,17 @@ export function KitBuilder() {
           <SidebarContent>
             <Inspector
               // A fresh editor per selection, so open menus don't carry over.
-              key={ids.join() || "asset"}
+              key={ids.join() || asset.id}
               selection={selection}
-              background={background}
+              asset={asset}
+              showGuides={showGuides}
+              onShowGuidesChange={setShowGuides}
+              onAssetChange={(change) =>
+                setAsset(
+                  (item) => ({ ...item, ...change }),
+                  `asset:${Object.keys(change).join()}`,
+                )
+              }
               onChange={(change) =>
                 patchSelection(
                   change,
@@ -713,10 +838,10 @@ export function KitBuilder() {
               }
               onArrange={arrange}
               onBackgroundChange={(change) =>
-                apply(
-                  (current) => ({
-                    ...current,
-                    background: { ...current.background, ...change },
+                setAsset(
+                  (item) => ({
+                    ...item,
+                    background: { ...item.background, ...change },
                   }),
                   `background:${Object.keys(change).join()}`,
                 )

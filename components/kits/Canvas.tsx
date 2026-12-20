@@ -10,14 +10,13 @@ import { cn } from "@/lib/utils";
 import { ElementContent, boxClass, boxStyle } from "./ElementView";
 import type { Details } from "./details";
 import { GESTURE } from "./history";
+import type { Asset } from "./assets";
 import {
-  FLYER,
   MIN_FONT_SIZE,
   MIN_SIZE,
   backgroundStyle,
   measureBox,
   unionBox,
-  type Background,
   type ElementPatch,
   type KitElement,
   type TextElement,
@@ -124,19 +123,20 @@ function EditableText({
 // be zoomed and panned. Elements are laid out in frame pixels on a stage
 // that is scaled to fit.
 export function Canvas({
-  elements,
+  asset,
   details,
   selectedIds,
-  background,
+  showGuides,
   menu,
   onSelect,
   onChange,
   onPickImage,
 }: {
-  elements: KitElement[];
+  asset: Asset;
   details: Details;
   selectedIds: string[];
-  background: Background;
+  // Whether to draw a print asset's trim and safe lines.
+  showGuides: boolean;
   // The right-click menu's content.
   menu: React.ReactNode;
   onSelect: (ids: string[]) => void;
@@ -144,6 +144,7 @@ export function Canvas({
   onChange: (patches: Record<string, ElementPatch>, key: string) => void;
   onPickImage: (id: string) => void;
 }) {
+  const { elements, background, width, height, bleed, safe } = asset;
   const { setNodeRef, isOver } = useDroppable({ id: CANVAS_DROP_ID });
   const frame = useRef<HTMLDivElement | null>(null);
   const gesture = useRef(0);
@@ -167,7 +168,7 @@ export function Canvas({
       setNodeRef(node);
       if (!node) return;
       const observer = new ResizeObserver(([entry]) => {
-        setFit(entry.contentRect.width / FLYER.width);
+        setFit(entry.contentRect.width / width);
       });
       observer.observe(node);
       return () => {
@@ -175,7 +176,7 @@ export function Canvas({
         setNodeRef(null);
       };
     },
-    [setNodeRef],
+    [setNodeRef, width],
   );
 
   // Zoom by a factor, keeping the point under the pointer where it is.
@@ -321,10 +322,11 @@ export function Canvas({
     const others = elements
       .filter((item) => !item.hidden && !moving.includes(item))
       .map(measureBox);
+    // A print asset also snaps to its trim and safe lines.
+    const insets = bleed ? [0, bleed, bleed + safe] : [0];
     const targetsX = [
-      0,
-      FLYER.width / 2,
-      FLYER.width,
+      ...insets.flatMap((inset) => [inset, width - inset]),
+      width / 2,
       ...others.flatMap((box) => [
         box.x,
         box.x + box.width / 2,
@@ -332,9 +334,8 @@ export function Canvas({
       ]),
     ];
     const targetsY = [
-      0,
-      FLYER.height / 2,
-      FLYER.height,
+      ...insets.flatMap((inset) => [inset, height - inset]),
+      height / 2,
       ...others.flatMap((box) => [
         box.y,
         box.y + box.height / 2,
@@ -504,8 +505,8 @@ export function Canvas({
   }
 
   const stageStyle = {
-    width: FLYER.width,
-    height: FLYER.height,
+    width,
+    height,
     transform: `scale(${fit})`,
     // Lets selection chrome stay the same size on screen at any scale.
     "--px": `${1 / scale}px`,
@@ -528,12 +529,16 @@ export function Canvas({
         <div className="flex h-full items-center justify-center">
           <div
             ref={frameRef}
-            aria-label="Flyer"
+            aria-label={asset.name}
+            data-frame
             className={cn(
-              "relative aspect-4/5 w-[min(100cqw,100cqh*4/5)] rounded-lg ring-1 ring-border",
+              "relative shrink-0 ring-1 ring-border",
               isOver && "ring-2 ring-ring",
             )}
             style={{
+              // As large as fits the space, whichever side runs out first.
+              aspectRatio: `${width} / ${height}`,
+              width: `min(100cqw, 100cqh * ${width / height})`,
               transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
             }}
           >
@@ -541,7 +546,7 @@ export function Canvas({
               <>
                 {/* The artwork, clipped to the frame. The background is on
                     the stage itself so elements can blend with it. */}
-                <div className="absolute inset-0 overflow-hidden rounded-lg">
+                <div className="absolute inset-0 overflow-hidden">
                   <div
                     className="origin-top-left"
                     style={{ ...stageStyle, ...backgroundStyle(background) }}
@@ -634,6 +639,21 @@ export function Canvas({
                       </div>
                     );
                   })}
+
+                  {/* Print guides: red where the sheet is trimmed, blue
+                      around the area safe from the cut. */}
+                  {showGuides && bleed > 0 && (
+                    <>
+                      <div
+                        className="absolute border-(length:--px) border-dashed border-red-500"
+                        style={{ inset: bleed }}
+                      />
+                      <div
+                        className="absolute border-(length:--px) border-dashed border-sky-400"
+                        style={{ inset: bleed + safe }}
+                      />
+                    </>
+                  )}
 
                   {/* Lines showing what a dragged element has snapped to. */}
                   {guides?.x.map((x) => (

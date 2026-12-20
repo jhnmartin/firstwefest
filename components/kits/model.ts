@@ -7,10 +7,9 @@ import {
 } from "@remixicon/react";
 import { resolveText, type Details } from "./details";
 
-// The flyer is the first asset in a kit. 4:5 is the Instagram feed portrait
-// size. Element positions and sizes are in these pixels, whatever size the
-// frame is shown at.
-export const FLYER = { width: 1080, height: 1350 };
+// An asset's canvas, in pixels. Element positions and sizes are in these
+// pixels, whatever size the frame is shown at.
+export type Size = { width: number; height: number };
 
 // The fonts an element can use. Each maps to a font the site already loads
 // in the root layout.
@@ -214,7 +213,7 @@ export function backgroundStyle(background: Background): React.CSSProperties {
   return { backgroundColor: background.color };
 }
 
-export const MIN_SIZE = 40;
+export const MIN_SIZE = 20;
 export const MIN_FONT_SIZE = 8;
 
 // The blend each effect starts on, and switches to when its kind changes.
@@ -224,12 +223,22 @@ export const EFFECT_BLEND: Record<EffectKind, string> = {
   glow: "screen",
 };
 
+// How much bigger than the flyer an asset is, by area, so new elements come
+// in at a sensible size on a wristband and a poster alike.
+export function sizeScale(size: Size) {
+  return Math.sqrt((size.width * size.height) / (1080 * 1350));
+}
+
 // A new element centred on a point in the frame; the middle of the frame
-// when no point is given. Effects start covering the whole frame.
+// when no point is given. Effects start covering the whole frame. Sizes are
+// worked out for a 1080-pixel flyer and scaled to the asset.
 export function createElement(
   type: ElementType,
-  center = { x: FLYER.width / 2, y: FLYER.height / 2 },
+  size: Size,
+  center = { x: size.width / 2, y: size.height / 2 },
 ): KitElement {
+  const scale = sizeScale(size);
+  const scaled = (value: number) => Math.round(value * scale);
   const base = {
     id: crypto.randomUUID(),
     name: "",
@@ -247,9 +256,9 @@ export function createElement(
   if (type === "image") {
     return {
       ...base,
-      ...centred(600, 400),
+      ...centred(scaled(600), scaled(400)),
       type,
-      height: 400,
+      height: scaled(400),
       src: "",
       fit: "cover",
       zoom: 1,
@@ -269,7 +278,8 @@ export function createElement(
       type,
       x: 0,
       y: 0,
-      ...FLYER,
+      width: size.width,
+      height: size.height,
       kind: "grain",
       amount: 50,
       color: "#a855f7",
@@ -277,11 +287,11 @@ export function createElement(
     };
   }
   // Plain body text; headings are made in the editor.
-  const fontSize = 72;
+  const fontSize = scaled(72);
   const lineHeight = 1.2;
   return {
     ...base,
-    ...centred(600, fontSize * lineHeight),
+    ...centred(scaled(600), fontSize * lineHeight),
     type,
     text: "Text",
     font: "figtree",
@@ -296,8 +306,8 @@ export function createElement(
     strokeColor: "#000000",
     shadow: false,
     shadowX: 0,
-    shadowY: 8,
-    shadowBlur: 24,
+    shadowY: scaled(8),
+    shadowBlur: scaled(24),
     shadowColor: "#000000",
   };
 }
@@ -355,5 +365,3 @@ export function unionBox(boxes: Box[]): Box {
     height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
   };
 }
-
-export const FRAME_BOX: Box = { x: 0, y: 0, ...FLYER };

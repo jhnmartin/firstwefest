@@ -1,8 +1,8 @@
 import { useCallback, useReducer } from "react";
-import type { Background, KitElement } from "./model";
+import type { Asset } from "./assets";
 
-// Everything undo and redo cover: the focused asset's design.
-export type Doc = { elements: KitElement[]; background: Background };
+// Everything undo and redo cover: every asset's design.
+export type Doc = { assets: Asset[] };
 
 type State = {
   past: Doc[];
