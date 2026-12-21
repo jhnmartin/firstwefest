@@ -172,3 +172,17 @@ export function resolveText(text: string, details: Details): TextPart[] {
         : { text: tokenText(token.label), empty: true };
     });
 }
+
+// What a group of details holds so far, on one line, for the list of groups.
+export function groupSummary(label: string, details: Details) {
+  const group = TOKEN_GROUPS.find((item) => item.label === label)!;
+  // The lineup's three fields overlap; the full lineup says it all.
+  const tokens =
+    label === "Lineup"
+      ? group.tokens.filter((t) => t.label === "Lineup")
+      : group.tokens;
+  return tokens
+    .map((token) => token.value(details).trim())
+    .filter(Boolean)
+    .join(" · ");
+}

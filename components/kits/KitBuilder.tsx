@@ -19,6 +19,7 @@ import {
   RiArrowGoBackLine,
   RiArrowGoForwardLine,
   RiArrowLeftSLine,
+  RiArrowRightSLine,
   RiAddLine,
   RiArtboardLine,
   RiDeleteBinLine,
@@ -62,6 +63,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { CANVAS_DROP_ID, Canvas } from "./Canvas";
 import {
@@ -86,7 +88,7 @@ import {
   presetSize,
   type Asset,
 } from "./assets";
-import { EMPTY_DETAILS, type Details } from "./details";
+import { EMPTY_DETAILS, groupSummary, type Details } from "./details";
 import { useHistory } from "./history";
 import {
   REGISTRY,
@@ -146,6 +148,61 @@ function restack(elements: KitElement[], ids: string[], order: Order) {
     }
   }
   return next;
+}
+
+// The groups of event details, in the order they are listed.
+const CATEGORIES = [
+  { label: "Event", Fields: EventDetails },
+  { label: "Doors", Fields: DoorsDetails },
+  { label: "Venue", Fields: VenueDetails },
+  { label: "Lineup", Fields: LineupDetails },
+  { label: "Tickets & entry", Fields: TicketDetails },
+  { label: "Presenters", Fields: PresenterDetails },
+];
+
+const PANEL_CLASS = "flex min-h-0 flex-1 flex-col overflow-hidden";
+
+// Two panels side by side with one in view: a list, and what was picked
+// from it, which slides in over the list.
+function Drill({
+  deep,
+  children: [list, picked],
+}: {
+  deep: boolean;
+  children: [React.ReactNode, React.ReactNode];
+}) {
+  const side = "no-scrollbar flex w-1/2 flex-col overflow-y-auto";
+  return (
+    <div
+      className={cn(
+        "flex min-h-0 w-[200%] flex-1 transition-transform duration-200 ease-out motion-reduce:transition-none",
+        deep && "-translate-x-1/2",
+      )}
+    >
+      <div className={side} inert={!!deep}>
+        {list}
+      </div>
+      <div className={side} inert={!deep}>
+        {picked}
+      </div>
+    </div>
+  );
+}
+
+// The row at the top of a picked panel that goes back to its list.
+function BackRow({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <SidebarGroup>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <SidebarMenuButton onClick={onClick}>
+            <RiArrowLeftSLine />
+            <span className="font-medium">{label}</span>
+          </SidebarMenuButton>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarGroup>
+  );
 }
 
 // One collapsible section of the toolbox.
@@ -285,9 +342,15 @@ export function KitBuilder() {
   // The elements last copied, for pasting.
   const clipboard = useRef<KitElement[]>([]);
   const [canPaste, setCanPaste] = useState(false);
-  // The left sidebar is two panels: the kit, and the editor for the asset
-  // picked from it, which slides in over the kit.
+  // The left sidebar has two tabs. Each is a list with one level beneath it
+  // that slides in: an asset's layers, or one group of details.
+  const [tab, setTab] = useState<"assets" | "details">("assets");
   const [panel, setPanel] = useState<"kit" | "asset">("kit");
+  const [category, setCategory] = useState<string | null>(null);
+  // The group last opened stays drawn while its panel slides away.
+  const [lastCategory, setLastCategory] = useState(CATEGORIES[0].label);
+  if (category && category !== lastCategory) setLastCategory(category);
+  const shownCategory = CATEGORIES.find((item) => item.label === lastCategory)!;
   const [dragging, setDragging] = useState<ElementType | null>(null);
   // The file picker, and what the picked image is for: an element's id, or
   // the background.
@@ -328,6 +391,7 @@ export function KitBuilder() {
   function focus(id: string) {
     setFocusedId(id);
     setSelectedIds([]);
+    setTab("assets");
     setPanel("asset");
   }
 
@@ -623,20 +687,21 @@ export function KitBuilder() {
             </h1>
             <SidebarTrigger />
           </SidebarHeader>
-          <SidebarContent className="overflow-hidden! group-data-[collapsible=icon]:hidden">
-            <div
-              className={cn(
-                "flex min-h-0 w-[200%] flex-1 transition-transform duration-200 ease-out motion-reduce:transition-none",
-                panel === "asset" && "-translate-x-1/2",
-              )}
-            >
-              {/* The kit: its assets and the event's details, which text
-                  elements can show. */}
-              <div
-                className="no-scrollbar flex w-1/2 flex-col overflow-y-auto"
-                inert={panel !== "kit"}
-              >
-                <ToolGroup title="Assets">
+          <Tabs
+            value={tab}
+            onValueChange={(value) => setTab(value as typeof tab)}
+            className="min-h-0 flex-1 gap-0 group-data-[collapsible=icon]:hidden"
+          >
+            <TabsList className="mx-2 mb-2 w-auto">
+              <TabsTrigger value="assets">Assets</TabsTrigger>
+              <TabsTrigger value="details">Details</TabsTrigger>
+            </TabsList>
+
+            {/* Assets: the list, and one level in, the focused asset's
+                layers. */}
+            <TabsContent value="assets" className={PANEL_CLASS}>
+              <Drill deep={panel === "asset"}>
+                <SidebarGroup>
                   <SidebarMenu>
                     {assets.map((item) => (
                       <SidebarMenuItem key={item.id} className="group/asset">
@@ -706,57 +771,65 @@ export function KitBuilder() {
                       ))}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </ToolGroup>
+                </SidebarGroup>
+                <>
+                  <BackRow label={asset.name} onClick={() => setPanel("kit")} />
+                  <ToolGroup title="Layers" grow>
+                    <Layers
+                      elements={elements}
+                      details={details}
+                      selectedIds={ids}
+                      actions={actions}
+                      onSelect={setSelectedIds}
+                      onPatch={(id, change) => patch({ [id]: change })}
+                    />
+                  </ToolGroup>
+                </>
+              </Drill>
+            </TabsContent>
 
-                <ToolGroup title="Event">
-                  <EventDetails details={details} update={updateDetails} />
-                </ToolGroup>
-                <ToolGroup title="Doors">
-                  <DoorsDetails details={details} update={updateDetails} />
-                </ToolGroup>
-                <ToolGroup title="Venue">
-                  <VenueDetails details={details} update={updateDetails} />
-                </ToolGroup>
-                <ToolGroup title="Lineup">
-                  <LineupDetails details={details} update={updateDetails} />
-                </ToolGroup>
-                <ToolGroup title="Tickets & entry">
-                  <TicketDetails details={details} update={updateDetails} />
-                </ToolGroup>
-                <ToolGroup title="Presenters">
-                  <PresenterDetails details={details} update={updateDetails} />
-                </ToolGroup>
-              </div>
-
-              {/* The focused asset's editor: the layers on it. */}
-              <div
-                className="no-scrollbar flex w-1/2 flex-col overflow-y-auto"
-                inert={panel !== "asset"}
-              >
+            {/* Details: the groups of event facts, and one level in, one
+                group's fields. Text elements can show any of them. */}
+            <TabsContent value="details" className={PANEL_CLASS}>
+              <Drill deep={category !== null}>
                 <SidebarGroup>
                   <SidebarMenu>
-                    <SidebarMenuItem>
-                      <SidebarMenuButton onClick={() => setPanel("kit")}>
-                        <RiArrowLeftSLine />
-                        <span className="font-medium">{asset.name}</span>
-                      </SidebarMenuButton>
-                    </SidebarMenuItem>
+                    {CATEGORIES.map(({ label }) => {
+                      const summary = groupSummary(label, details);
+                      return (
+                        <SidebarMenuItem key={label}>
+                          <SidebarMenuButton
+                            className="h-auto"
+                            onClick={() => setCategory(label)}
+                          >
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className="truncate">{label}</span>
+                              <span className="truncate text-muted-foreground">
+                                {summary || "Not set"}
+                              </span>
+                            </span>
+                            <RiArrowRightSLine />
+                          </SidebarMenuButton>
+                        </SidebarMenuItem>
+                      );
+                    })}
                   </SidebarMenu>
                 </SidebarGroup>
-
-                <ToolGroup title="Layers" grow>
-                  <Layers
-                    elements={elements}
-                    details={details}
-                    selectedIds={ids}
-                    actions={actions}
-                    onSelect={setSelectedIds}
-                    onPatch={(id, change) => patch({ [id]: change })}
+                <>
+                  <BackRow
+                    label={shownCategory.label}
+                    onClick={() => setCategory(null)}
                   />
-                </ToolGroup>
-              </div>
-            </div>
-          </SidebarContent>
+                  <SidebarGroup>
+                    <shownCategory.Fields
+                      details={details}
+                      update={updateDetails}
+                    />
+                  </SidebarGroup>
+                </>
+              </Drill>
+            </TabsContent>
+          </Tabs>
         </Sidebar>
 
         <SidebarInset className="min-h-0 min-w-0">
